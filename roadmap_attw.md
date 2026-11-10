@@ -504,13 +504,13 @@ DENY SELECT, INSERT, UPDATE, DELETE ON SCHEMA::dbo TO notes\_app;
 
 - [x] Mọi kết nối API→SQL bật mã hóa (`Encrypt=True`); cấu hình production riêng xác thực chứng chỉ với `TrustServerCertificate=False`. Demo local dùng chứng chỉ SQL local và không cần CA công khai · MUST
 - [ ] TLS phía trình duyệt: chỉ TLS 1.2/1.3, HTTP→HTTPS, HSTS là cấu hình production/tùy chọn; không bắt buộc khi demo trên `localhost` · MUST cho deployment public
-- [ ] SQL Server Audit hoặc Extended Events ghi đăng nhập thất bại và lệnh DDL · SHOULD; chỉ bật nếu có login sysadmin quản trị sẵn
+- [x] SQL Server Audit hoặc Extended Events có script ghi đăng nhập thất bại và lệnh DDL; bật bằng `scripts/enable-sql-xevents.sh` (Docker) hoặc `scripts/enable-sql-xevents-local.sh` (SQL Server Windows) khi có login sysadmin · SHOULD
 - [ ] TDE và sao lưu có mã hóa, sao lưu cả chứng chỉ · COULD  
 - [x] SQL Server local chỉ publish `127.0.0.1:1433`; API không publish cổng host, frontend chỉ bind `127.0.0.1:5173`. Kiểm tra từ máy demo không truy cập DB/API qua cổng host công khai
 - [x] Có cấu hình Nginx production riêng (`autoindex off`, `server_tokens off`, chặn method thừa), nhưng không cần chạy Nginx cho demo local
 - [x] API chạy bằng user không đặc quyền; container có restart policy và volume log ứng dụng xoay vòng. Docker log rotation và Nginx unprivileged thuộc cấu hình production tùy chọn
 - [x] Build API Release và frontend production không phát hành source map/file `.bak/.old`; Swagger chỉ bật trong Development. Xác minh riêng trước demo nếu chuyển môi trường sang Production
-- [ ] Quyền thư mục upload không thực thi (`noexec`) là hardening bổ sung; file hiện lưu ngoài web root và API chạy non-root
+- [x] API container dùng filesystem chỉ đọc, `/tmp` là `noexec,nosuid`, chạy non-root và thư mục upload nằm ngoài web root; `noexec` riêng cho volume upload vẫn là hardening phụ thuộc host/runtime
 
 **Xong khi (phạm vi demo):** stack chạy ổn trên máy nhóm; host bind chỉ loopback như cấu hình Compose; DB/API không có cổng host public; SQL transport encryption bật; smoke tests P6/P7/P8 và test bảo mật áp dụng đều đạt. Không yêu cầu VPS, tên miền, public TLS, port scan Internet hoặc triển khai cloud. Các mục đó chỉ áp dụng nếu phạm vi triển khai thay đổi.
 

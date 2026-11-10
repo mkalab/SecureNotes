@@ -13,7 +13,7 @@ ADD EVENT sqlserver.object_altered,
 ADD EVENT sqlserver.object_deleted
 ADD TARGET package0.event_file
 (
-    SET filename = N'/var/opt/mssql/data/SecureNotesSecurityAudit.xel',
+    SET filename = N'$(XEVENTS_PATH)',
         max_file_size = (25),
         max_rollover_files = (4)
 )

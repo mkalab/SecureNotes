@@ -134,10 +134,11 @@
 ## Giới hạn và việc còn lại
 
 - Chưa xác minh đầy đủ buổi demo cuối trên đúng máy nhóm; cần chạy lại P6/P7/P8 smoke tests, readiness và kiểm tra port loopback trước ngày demo.
-- Chưa bật SQL Server Extended Events vì login `sa` bị vô hiệu hóa và chưa có sysadmin thay thế cấu hình trong `.env`; đây là SHOULD, không chặn demo. `notes_app` không được nâng quyền để thay thế.
+- Đã bổ sung script bật SQL Server Extended Events cho cả Docker (`enable-sql-xevents.sh`) và SQL Server cài trực tiếp trên Windows (`enable-sql-xevents-local.sh`); cần chạy script local với login sysadmin và đường dẫn `.xel` có quyền ghi nếu muốn lấy bằng chứng P9.
 - Chưa thực hiện backup KEK ra khỏi môi trường local; giữ bản sao lưu an toàn trước buổi demo. Repository chưa có công cụ rewrap/rotation KEK tự động; không thay KEK nếu chưa có kế hoạch và công cụ đã kiểm chứng.
 - Compose demo chạy `Development` qua localhost HTTP có chủ đích; HSTS/public TLS/certificate verification thuộc cấu hình production tùy chọn, không phải tiêu chí demo local.
 - ASP.NET Data Protection keys được lưu bền qua restart trong production overlay; compose demo local vẫn không cần overlay này.
 - Chưa có Git remote; chưa xác minh gitleaks local.
 - Google Cloud project/test users/OAuth client chưa được tạo; chưa chạy login thật với Gmail. Chỉ cần cấu hình và xác nhận nếu nhóm chọn đưa Google login vào buổi demo; callback localhost là mục tiêu, không cần production callback.
 - P8 smoke test chạy trong Compose; kiểm thử cấp admin trên SQL Server local ngoài Compose chưa chạy riêng.
+- API Compose local đã được hardening bằng filesystem chỉ đọc, `/tmp` `noexec,nosuid`, `no-new-privileges` và bỏ toàn bộ Linux capabilities; volume attachment/log vẫn writable.

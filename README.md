@@ -287,6 +287,20 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.production.yml ./scripts/enable-s
 
 Script tạo session tự khởi động cùng SQL Server, ghi tối đa bốn file 25 MiB trong volume dữ liệu SQL. Đặt `SECURENOTES_SQL_ADMIN_USER` và `SECURENOTES_SQL_ADMIN_PASSWORD` trong `.env`; script sẽ báo lỗi rõ nếu thiếu login quản trị sẵn có. Kiểm tra cấu hình TLS của web bằng `openssl s_client -connect <domain>:443 -tls1_2` và `-tls1_3`; kiểm tra redirect bằng `curl -I http://<domain>`. Trước khi tuyên bố triển khai production hoàn tất, vẫn cần kiểm tra firewall/port scan từ một máy bên ngoài, quyền file certificate trên host, renew/restore chứng chỉ và bắt gói tin API↔DB trên hạ tầng thực tế. TDE, backup mã hóa, hardening host/SSH và mount upload với `noexec` chưa được cấu hình tự động.
 
+Nếu SQL Server được cài trực tiếp trên Windows theo Cách 3, đặt đường dẫn `.xel` mà tài khoản dịch vụ SQL Server có quyền ghi:
+
+```dotenv
+SECURENOTES_XEVENTS_PATH='D:\sql_server2025\MSSQL17.SQLEXPRESS01\MSSQL\Log\SecureNotesSecurityAudit.xel'
+```
+
+Sau đó chạy trong Git Bash:
+
+```bash
+./scripts/enable-sql-xevents-local.sh
+```
+
+Đường dẫn trên chỉ là ví dụ; hãy thay `MSSQL16.MSSQLSERVER` theo instance thực tế. Script yêu cầu `SECURENOTES_SQL_ADMIN_USER` và `SECURENOTES_SQL_ADMIN_PASSWORD` là login `sysadmin`, không dùng `notes_app`.
+
 ### Tệp đính kèm ghi chú (P6)
 
 Mỗi ghi chú hỗ trợ tối đa 20 tệp; mỗi tệp tối đa 10 MiB và mỗi tài khoản tối đa 100 MiB. Định dạng được chấp nhận: PDF, TXT, MD, PNG, JPG/JPEG. Server kiểm tra phần mở rộng, MIME và nội dung; ảnh được chuẩn hóa trước khi lưu. Tệp được mã hóa AES-GCM bằng khóa dữ liệu của tài khoản và lưu dưới dạng ciphertext ngoài web root. Khi tải xuống, tệp luôn được trả về dưới dạng download, không hiển thị PDF trực tiếp trên trang.

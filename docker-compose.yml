@@ -69,6 +69,13 @@ services:
     volumes:
       - attachments-data:/var/lib/securenotes/attachments
       - api-logs:/var/lib/securenotes/logs
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     expose:
       - "8080"
     restart: unless-stopped

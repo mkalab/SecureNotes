@@ -63,7 +63,7 @@ public sealed class AuthController(
         }
         catch (SqlException exception) when (exception.Number is 2601 or 2627 or 50002)
         {
-            return Conflict(new ErrorResponse("An account with this email already exists."));
+            return Conflict(new ErrorResponse("Không thể đăng ký với email này. Vui lòng kiểm tra lại hoặc chuyển sang đăng nhập."));
         }
         finally
         {
@@ -98,7 +98,7 @@ public sealed class AuthController(
                 }
             }
 
-            var remainingDelay = TimeSpan.FromMilliseconds(500) - Stopwatch.GetElapsedTime(attemptStartedAt);
+            var remainingDelay = TimeSpan.FromMilliseconds(650) - Stopwatch.GetElapsedTime(attemptStartedAt);
             if (remainingDelay > TimeSpan.Zero)
             {
                 await Task.Delay(remainingDelay, cancellationToken);

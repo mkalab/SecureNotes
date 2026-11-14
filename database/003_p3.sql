@@ -136,7 +136,7 @@ BEGIN
             SET @ViolationCount += 1;
         END;
 
-        IF @ViolationCount >= 5
+        IF @ViolationCount >= 15
         BEGIN
             DELETE FROM dbo.user_sessions WHERE SessionIdHash = @SessionIdHash;
             EXEC app.AddAuditLog
@@ -171,14 +171,69 @@ BEGIN
     DECLARE @NormalizedEmail nvarchar(320) = LOWER(LTRIM(RTRIM(@Email)));
 
     UPDATE dbo.users
-    SET FailedCount = CASE WHEN LockedUntil IS NOT NULL AND LockedUntil > @NowUtc THEN FailedCount ELSE FailedCount + 1 END,
+    SET FailedCount = CASE
+            WHEN LockedUntil IS NOT NULL AND LockedUntil > @NowUtc THEN FailedCount
+            WHEN LockedUntil IS NOT NULL AND LockedUntil <= @NowUtc THEN 1
+            ELSE FailedCount + 1
+        END,
         LockedUntil = CASE
             WHEN LockedUntil IS NOT NULL AND LockedUntil > @NowUtc THEN LockedUntil
+            WHEN LockedUntil IS NOT NULL AND LockedUntil <= @NowUtc THEN NULL
             WHEN FailedCount + 1 >= 5 THEN DATEADD(MINUTE, 15, @NowUtc)
             ELSE NULL
         END,
         UpdatedAt = @NowUtc
     WHERE NormalizedEmail = @NormalizedEmail;
+END;
+GO
+
+-- [Phần 3 #2] Khắc phục Dynamic SQL trong Stored Procedure
+-- Phiên bản dễ bị tổn thương (Baseline):
+--   SET @Sql = N'SELECT ... WHERE UserId = ''' + CAST(@UserId AS nvarchar(36)) + ''' AND SourceUrl LIKE ''%' + @Keyword + '%''';
+--   EXEC(@Sql); --> LỖ HỔNG: Kẻ tấn công chèn chuỗi phá vỡ cú pháp và tiêm lệnh độc hại.
+--
+-- Phiên bản an toàn đã gia cố (Hardened):
+--   Sử dụng sp_executesql với danh sách tham số kiểu mạnh (@params), ngăn chặn triệt để SQL Injection trong SP.
+CREATE OR ALTER PROCEDURE app.SearchNotesDynamic
+    @UserId uniqueidentifier,
+    @Keyword nvarchar(200) = NULL,
+    @CategoryId uniqueidentifier = NULL
+WITH EXECUTE AS OWNER
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @Sql nvarchar(max);
+    DECLARE @Params nvarchar(500);
+
+    SET @Sql = N'
+        SELECT NoteId, UserId, CategoryId, ParentId, TitleEncrypted, ContentEncrypted, 
+               SourceUrl, Color, Importance, IsPinned, Position, CreatedAt, UpdatedAt
+        FROM dbo.notes
+        WHERE UserId = @UserId';
+
+    IF @CategoryId IS NOT NULL
+    BEGIN
+        SET @Sql = @Sql + N' AND CategoryId = @CategoryId';
+    END;
+
+    IF @Keyword IS NOT NULL AND LEN(LTRIM(RTRIM(@Keyword))) > 0
+    BEGIN
+        SET @Sql = @Sql + N' AND (SourceUrl LIKE @SearchPattern)';
+    END;
+
+    SET @Sql = @Sql + N' ORDER BY IsPinned DESC, Position ASC, UpdatedAt DESC;';
+
+    SET @Params = N'@UserId uniqueidentifier, @CategoryId uniqueidentifier, @SearchPattern nvarchar(202)';
+
+    DECLARE @SearchPattern nvarchar(202) = N'%' + COALESCE(@Keyword, N'') + N'%';
+
+    EXEC sp_executesql 
+        @stmt = @Sql, 
+        @params = @Params, 
+        @UserId = @UserId, 
+        @CategoryId = @CategoryId, 
+        @SearchPattern = @SearchPattern;
 END;
 GO
 

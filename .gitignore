@@ -17,7 +17,10 @@
 
 # User-generated files
 uploads/
-/logs/
+**/logs/
+*.log
+*.tmp
+*.blob
 
 # IDE and OS
 .vscode/

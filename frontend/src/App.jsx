@@ -615,6 +615,7 @@ function WorkspaceApp() {
   const [items, setItems] = useState([])
   const [itemTitle, setItemTitle] = useState('')
   const [error, setError] = useState('')
+  const [editorError, setEditorError] = useState('')
   const [busy, setBusy] = useState(false)
   const [twoFactorPending, setTwoFactorPending] = useState(
     () => new URLSearchParams(window.location.search).get('authStatus') === 'two_factor_required',
@@ -731,12 +732,19 @@ function WorkspaceApp() {
   async function saveNote(event) {
     event.preventDefault()
     setBusy(true)
+    setEditorError('')
     setError('')
+    const rawUrl = editor.sourceUrl?.trim()
+    const cleanedUrl = (!rawUrl || rawUrl === 'https://' || rawUrl === 'http://')
+      ? null
+      : (rawUrl.startsWith('http://') || rawUrl.startsWith('https://') ? rawUrl : `https://${rawUrl}`)
     const value = {
       ...editor,
+      title: editor.title?.trim() || '',
+      content: editor.content ?? '',
       categoryId: editor.categoryId || null,
       parentId: editor.parentId || null,
-      sourceUrl: editor.sourceUrl || null,
+      sourceUrl: cleanedUrl,
     }
     try {
       await request(editor.noteId ? `/api/notes/${editor.noteId}/update` : '/api/notes', {
@@ -744,9 +752,10 @@ function WorkspaceApp() {
         body: JSON.stringify(value),
       })
       setEditor(null)
+      setEditorError('')
       await loadWorkspace()
     } catch (saveError) {
-      setError(saveError.message)
+      setEditorError(saveError.message)
     } finally {
       setBusy(false)
     }
@@ -1147,20 +1156,24 @@ function WorkspaceApp() {
 
       {editor && (
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => {
-          if (event.target === event.currentTarget) setEditor(null)
+          if (event.target === event.currentTarget) {
+            setEditor(null)
+            setEditorError('')
+          }
         }}>
           <section className="note-editor" role="dialog" aria-modal="true" aria-labelledby="editor-title">
             <div className="editor-heading">
               <div><p className="eyebrow">{editor.noteId ? 'Chỉnh sửa' : 'Ghi chú mới'}</p><h2 id="editor-title">{editor.noteId ? 'Cập nhật ghi chú' : 'Tạo ghi chú'}</h2></div>
-              <button className="icon-button" onClick={() => setEditor(null)} aria-label="Đóng">×</button>
+              <button className="icon-button" onClick={() => { setEditor(null); setEditorError(''); }} aria-label="Đóng">×</button>
             </div>
             <form onSubmit={saveNote}>
+              {editorError && <div className="notice-error" role="alert" style={{ marginBottom: '1rem' }}>{editorError}</div>}
               <label htmlFor="note-title">Tiêu đề</label>
               <input id="note-title" required maxLength={200} value={editor.title}
                 onChange={(event) => setEditor({ ...editor, title: event.target.value })} autoFocus />
               <label htmlFor="note-content">Nội dung</label>
-              <textarea id="note-content" maxLength={20000} rows={7} value={editor.content}
-                onChange={(event) => setEditor({ ...editor, content: event.target.value })} />
+              <textarea id="note-content" required maxLength={20000} rows={7} value={editor.content}
+                onChange={(event) => setEditor({ ...editor, content: event.target.value })} placeholder="Nhập nội dung ghi chú…" />
               <div className="editor-columns">
                 <div><label htmlFor="note-category">Danh mục</label>
                   <select id="note-category" value={editor.categoryId ?? ''}
@@ -1176,9 +1189,9 @@ function WorkspaceApp() {
                   </select>
                 </div>
               </div>
-              <label htmlFor="note-url">URL nguồn (HTTP/HTTPS)</label>
-              <input id="note-url" type="url" maxLength={2048} value={editor.sourceUrl ?? ''}
-                onChange={(event) => setEditor({ ...editor, sourceUrl: event.target.value })} placeholder="https://" />
+              <label htmlFor="note-url">URL nguồn (Tùy chọn)</label>
+              <input id="note-url" type="text" maxLength={2048} value={editor.sourceUrl ?? ''}
+                onChange={(event) => setEditor({ ...editor, sourceUrl: event.target.value })} placeholder="https:// (không bắt buộc)" />
               <fieldset className="color-picker">
                 <legend>Màu thẻ</legend>
                 {colors.map((color) => (
@@ -1190,7 +1203,7 @@ function WorkspaceApp() {
               <label className="checkbox-label"><input type="checkbox" checked={editor.isPinned}
                 onChange={(event) => setEditor({ ...editor, isPinned: event.target.checked })} /> Ghim ghi chú</label>
               <div className="editor-footer">
-                <button type="button" className="secondary-button" onClick={() => setEditor(null)}>Hủy</button>
+                <button type="button" className="secondary-button" onClick={() => { setEditor(null); setEditorError(''); }}>Hủy</button>
                 <button className="primary-button" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu ghi chú'}</button>
               </div>
             </form>

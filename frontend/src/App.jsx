@@ -607,8 +607,6 @@ function WorkspaceApp() {
   const [editor, setEditor] = useState(null)
   const [categoryName, setCategoryName] = useState('')
   const [expandedNote, setExpandedNote] = useState(null)
-  const [items, setItems] = useState([])
-  const [itemTitle, setItemTitle] = useState('')
   const [error, setError] = useState('')
   const [editorError, setEditorError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -818,63 +816,12 @@ function WorkspaceApp() {
     }
   }
 
-  async function openNoteTab(note, tab = 'attachments') {
+  function openNoteTab(note, tab = 'attachments') {
     if (expandedNote?.noteId === note.noteId && expandedNote?.tab === tab) {
       setExpandedNote(null)
       return
     }
-    if (tab === 'items') {
-      try {
-        const rows = await request(`/api/notes/${note.noteId}/items`)
-        setItems(rows)
-      } catch (itemsError) {
-        setError(itemsError.message)
-        return
-      }
-    }
     setExpandedNote({ noteId: note.noteId, tab })
-  }
-
-  async function addItem(noteId, event) {
-    event.preventDefault()
-    if (!itemTitle.trim()) return
-    try {
-      const item = await request(`/api/notes/${noteId}/items`, {
-        method: 'POST',
-        body: JSON.stringify({ title: itemTitle, isCompleted: false }),
-      })
-      setItems((current) => [...current, item])
-      setItemTitle('')
-      setNotes((current) => current.map((note) => note.noteId === noteId
-        ? { ...note, itemCount: note.itemCount + 1 }
-        : note))
-    } catch (itemsError) {
-      setError(itemsError.message)
-    }
-  }
-
-  async function updateItem(item, changes) {
-    try {
-      const updated = await request(`/api/notes/${item.noteId}/items/${item.noteItemId}/update`, {
-        method: 'POST',
-        body: JSON.stringify({ title: changes.title ?? item.title, isCompleted: changes.isCompleted ?? item.isCompleted }),
-      })
-      setItems((current) => current.map((candidate) => candidate.noteItemId === item.noteItemId ? updated : candidate))
-    } catch (itemsError) {
-      setError(itemsError.message)
-    }
-  }
-
-  async function deleteItem(item) {
-    try {
-      await request(`/api/notes/${item.noteId}/items/${item.noteItemId}/delete`, { method: 'POST' })
-      setItems((current) => current.filter((candidate) => candidate.noteItemId !== item.noteItemId))
-      setNotes((current) => current.map((note) => note.noteId === item.noteId
-        ? { ...note, itemCount: Math.max(0, note.itemCount - 1) }
-        : note))
-    } catch (itemsError) {
-      setError(itemsError.message)
-    }
   }
 
   async function dropNote(targetId) {
@@ -1110,8 +1057,6 @@ function WorkspaceApp() {
                   <span>{new Date(note.updatedAt).toLocaleDateString('vi-VN')}</span>
                 </div>
                 {(() => {
-                  const childNotes = notes.filter((child) => child.parentId === note.noteId)
-                  const extraCount = note.itemCount + childNotes.length
                   const activeTab = expandedNote?.noteId === note.noteId ? expandedNote.tab : null
                   return (
                     <>
@@ -1126,11 +1071,6 @@ function WorkspaceApp() {
                           onClick={() => openNoteTab(note, 'share')}>
                           🔗 Chia sẻ
                         </button>
-                        <button type="button" role="tab" aria-selected={activeTab === 'items'}
-                          className={`note-tool-tab ${activeTab === 'items' ? 'active' : ''}`}
-                          onClick={() => openNoteTab(note, 'items')}>
-                          ☑ {extraCount > 0 ? `Mục con (${extraCount})` : 'Mở rộng'}
-                        </button>
                       </div>
                       {activeTab && (
                         <div className="items-panel">
@@ -1139,37 +1079,6 @@ function WorkspaceApp() {
                           )}
                           {activeTab === 'share' && (
                             <SharePanel noteId={note.noteId} onError={setError} />
-                          )}
-                          {activeTab === 'items' && (
-                            <div className="items-extra-wrap">
-                              <p className="items-subsection-label">Checklist việc cần làm</p>
-                              {items.map((item) => (
-                                <div className="item-row" key={item.noteItemId}>
-                                  <input type="checkbox" checked={item.isCompleted} onChange={(event) => updateItem(item, { isCompleted: event.target.checked })}
-                                    aria-label={`Hoàn thành: ${item.title}`} />
-                                  <span className={item.isCompleted ? 'item-complete' : ''}>{item.title}</span>
-                                  <button className="icon-button" onClick={() => deleteItem(item)} aria-label={`Xóa ${item.title}`}>×</button>
-                                </div>
-                              ))}
-                              <form className="item-add-form" onSubmit={(event) => addItem(note.noteId, event)}>
-                                <input value={itemTitle} maxLength={1000} onChange={(event) => setItemTitle(event.target.value)}
-                                  placeholder="Thêm việc cần làm…" aria-label="Mục con mới" />
-                                <button className="icon-button" aria-label="Thêm mục">+</button>
-                              </form>
-                              <p className="items-subsection-label">Ghi chú con</p>
-                              {childNotes.map((child) => (
-                                <div className="subnote-row" key={child.noteId}>
-                                  <button className="subnote-title" onClick={() => setEditor({ ...child })}>
-                                    ↳ {child.title}
-                                  </button>
-                                  <button className="icon-button" onClick={() => removeNote(child)} aria-label={`Xóa ${child.title}`}>×</button>
-                                </div>
-                              ))}
-                              <button className="subnote-add" onClick={() => setEditor({
-                                ...blankNote(note.categoryId ?? ''),
-                                parentId: note.noteId,
-                              })}>＋ Thêm ghi chú con</button>
-                            </div>
                           )}
                         </div>
                       )}

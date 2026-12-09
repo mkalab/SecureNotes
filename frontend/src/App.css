@@ -1105,7 +1105,8 @@ button {
   font-size: 0.87rem;
 }
 
-.notice-error {
+.notice-error,
+.notice-success {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1117,11 +1118,18 @@ button {
   font-size: 0.85rem;
 }
 
-.notice-error button {
+.notice-success {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+}
+
+.notice-error button,
+.notice-success button {
   border: 0;
   background: transparent;
   color: inherit;
   font-size: 1.1rem;
+  cursor: pointer;
 }
 
 .modal-backdrop {

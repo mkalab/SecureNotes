@@ -615,6 +615,22 @@ function WorkspaceApp() {
   )
   const [twoFactorCode, setTwoFactorCode] = useState('')
   const [adminMode, setAdminMode] = useState(false)
+  const searchInputRef = useRef(null)
+
+  useEffect(() => {
+    function handleKeyDown(event) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && account && !adminMode) {
+        event.preventDefault()
+        searchInputRef.current?.focus()
+        searchInputRef.current?.select()
+      } else if (event.key === 'Escape' && editor && !busy) {
+        setEditor(null)
+        setEditorError('')
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [account, adminMode, editor, busy])
 
   useEffect(() => {
     const url = new URL(window.location.href)
@@ -697,6 +713,16 @@ function WorkspaceApp() {
       setAdminMode(false)
       setNotes([])
       setCategories([])
+      setCategoryId('')
+      setSearch('')
+      setExpandedNote(null)
+      setEditor(null)
+      setEditorError('')
+      setCategoryName('')
+      setLinkPassword('')
+      setLinkCsrfToken('')
+      setAuthError('')
+      setAuthStatus('')
     } catch (logoutError) {
       setError(logoutError.message)
     }
@@ -913,7 +939,7 @@ function WorkspaceApp() {
               </p>
             </>
           )}
-          {authStatus && <p className="notice-success" role="status">{googleAuthStatuses[authStatus] ?? ''}</p>}
+          {authStatus && <p className="notice-success" role="status">{googleAuthStatuses[authStatus] ?? authStatus}</p>}
         </section>
       </main>
     )
@@ -1001,16 +1027,16 @@ function WorkspaceApp() {
         {!adminMode && <section className="toolbar" aria-label="Tìm và lọc ghi chú">
           <label className="search-box">
             <span aria-hidden="true">⌕</span>
-            <input type="search" placeholder="Tìm kiếm ghi chú…" value={search}
+            <input ref={searchInputRef} type="search" placeholder="Tìm kiếm ghi chú…" value={search}
               onChange={(event) => setSearch(event.target.value)} aria-label="Tìm kiếm ghi chú" />
-            <kbd>⌘ K</kbd>
+            <kbd>Ctrl K</kbd>
           </label>
           <span className="result-count">{visibleNotes.length} ghi chú</span>
         </section>}
 
-        {error && <div className="notice-error" role="alert">{error}<button onClick={() => setError('')} aria-label="Đóng">×</button></div>}
-        {!adminMode && authError && <div className="notice-error" role="alert">{authError}</div>}
-        {!adminMode && authStatus && <div className="notice-success" role="status">{googleAuthStatuses[authStatus] ?? ''}</div>}
+        {error && <div className="notice-error" role="alert"><span>{error}</span><button onClick={() => setError('')} aria-label="Đóng">×</button></div>}
+        {!adminMode && authError && <div className="notice-error" role="alert"><span>{authError}</span><button onClick={() => setAuthError('')} aria-label="Đóng">×</button></div>}
+        {!adminMode && authStatus && <div className="notice-success" role="status"><span>{googleAuthStatuses[authStatus] ?? authStatus}</span><button onClick={() => setAuthStatus('')} aria-label="Đóng">×</button></div>}
 
         {adminMode ? (
           <AdminPanel onError={setError} />
@@ -1041,7 +1067,7 @@ function WorkspaceApp() {
                     onClick={() => togglePin(note)} aria-label={note.isPinned ? 'Bỏ ghim' : 'Ghim ghi chú'}
                     title={note.isPinned ? 'Bỏ ghim' : 'Ghim'}>⌑</button>
                 </div>
-                <button className="note-content-button" onClick={() => openNoteTab(note, expandedNote?.noteId === note.noteId ? expandedNote.tab : 'attachments')} aria-label="Mở ghi chú">
+                <button className="note-content-button" onClick={() => { setEditor({ ...note }); setEditorError(''); }} aria-label="Xem và chỉnh sửa ghi chú">
                   <h2>{note.title}</h2>
                   <p className="note-excerpt">{note.content || 'Chưa có nội dung.'}</p>
                 </button>

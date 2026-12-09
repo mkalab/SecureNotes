@@ -38,7 +38,7 @@ async function request(path, options = {}) {
   return data
 }
 
-function AttachmentPanel({ noteId, onError, account, adminMode, setAdminMode }) {
+function AttachmentPanel({ noteId, onError }) {
   const [attachments, setAttachments] = useState([])
   const [busy, setBusy] = useState(false)
   const [panelError, setPanelError] = useState('')
@@ -106,11 +106,6 @@ function AttachmentPanel({ noteId, onError, account, adminMode, setAdminMode }) 
           onClick={() => fileInput.current?.click()}>
           {busy ? 'Đang tải…' : '+ Thêm tệp'}
         </button>
-        {account.role === 'admin' && (
-          <button className={`nav-item ${adminMode ? 'active' : ''}`} onClick={() => setAdminMode((current) => !current)}>
-            <span aria-hidden="true">⚙</span> Quản trị
-          </button>
-        )}
         <input ref={fileInput} className="attachment-input" type="file"
           accept=".pdf,.txt,.md,.png,.jpg,.jpeg,application/pdf,text/plain,text/markdown,image/png,image/jpeg"
           onChange={uploadFile} disabled={busy} />
@@ -823,18 +818,21 @@ function WorkspaceApp() {
     }
   }
 
-  async function openItems(note) {
-    if (expandedNote === note.noteId) {
+  async function openNoteTab(note, tab = 'attachments') {
+    if (expandedNote?.noteId === note.noteId && expandedNote?.tab === tab) {
       setExpandedNote(null)
       return
     }
-    try {
-      const rows = await request(`/api/notes/${note.noteId}/items`)
-      setItems(rows)
-      setExpandedNote(note.noteId)
-    } catch (itemsError) {
-      setError(itemsError.message)
+    if (tab === 'items') {
+      try {
+        const rows = await request(`/api/notes/${note.noteId}/items`)
+        setItems(rows)
+      } catch (itemsError) {
+        setError(itemsError.message)
+        return
+      }
     }
+    setExpandedNote({ noteId: note.noteId, tab })
   }
 
   async function addItem(noteId, event) {
@@ -982,9 +980,16 @@ function WorkspaceApp() {
         </a>
         <div className="sidebar-section">
           <p className="sidebar-label">Không gian</p>
-          <button className={`nav-item ${!categoryId ? 'active' : ''}`} onClick={() => setCategoryId('')}>
+          <button className={`nav-item ${!adminMode && !categoryId ? 'active' : ''}`}
+            onClick={() => { setAdminMode(false); setCategoryId('') }}>
             <span aria-hidden="true">▦</span> Tất cả ghi chú <span className="nav-count">{notes.length}</span>
           </button>
+          {account.role === 'admin' && (
+            <button className={`nav-item ${adminMode ? 'active' : ''}`}
+              onClick={() => setAdminMode((current) => !current)}>
+              <span aria-hidden="true">⚙</span> Quản trị hệ thống
+            </button>
+          )}
         </div>
         <div className="sidebar-section categories-section">
           <div className="sidebar-heading">
@@ -994,8 +999,8 @@ function WorkspaceApp() {
           </div>
           {categories.map((category) => (
             <div className="category-row" key={category.categoryId}>
-              <button className={`nav-item ${categoryId === category.categoryId ? 'active' : ''}`}
-                onClick={() => setCategoryId(category.categoryId)}>
+              <button className={`nav-item ${!adminMode && categoryId === category.categoryId ? 'active' : ''}`}
+                onClick={() => { setAdminMode(false); setCategoryId(category.categoryId) }}>
                 <span className="category-dot" aria-hidden="true" />{category.name}
                 <span className="nav-count">{category.noteCount}</span>
               </button>
@@ -1089,7 +1094,7 @@ function WorkspaceApp() {
                     onClick={() => togglePin(note)} aria-label={note.isPinned ? 'Bỏ ghim' : 'Ghim ghi chú'}
                     title={note.isPinned ? 'Bỏ ghim' : 'Ghim'}>⌑</button>
                 </div>
-                <button className="note-content-button" onClick={() => openItems(note)} aria-label="Mở ghi chú">
+                <button className="note-content-button" onClick={() => openNoteTab(note, expandedNote?.noteId === note.noteId ? expandedNote.tab : 'attachments')} aria-label="Mở ghi chú">
                   <h2>{note.title}</h2>
                   <p className="note-excerpt">{note.content || 'Chưa có nội dung.'}</p>
                 </button>
@@ -1104,46 +1109,73 @@ function WorkspaceApp() {
                   </span>
                   <span>{new Date(note.updatedAt).toLocaleDateString('vi-VN')}</span>
                 </div>
-                <button className="items-toggle" onClick={() => openItems(note)}>
-                  ☑ {note.itemCount > 0 ? `${note.itemCount} mục` : 'Thêm mục con'} {expandedNote === note.noteId ? '▴' : '▾'}
-                </button>
-                {expandedNote === note.noteId && (
-                  <div className="items-panel">
-                    <AttachmentPanel
-                      noteId={note.noteId}
-                      onError={setError}
-                      account={account}
-                      adminMode={adminMode}
-                      setAdminMode={setAdminMode}
-                    />
-                    <SharePanel noteId={note.noteId} onError={setError} />
-                    {notes.filter((child) => child.parentId === note.noteId).map((child) => (
-                      <div className="subnote-row" key={child.noteId}>
-                        <button className="subnote-title" onClick={() => setEditor({ ...child })}>
-                          ↳ {child.title}
+                {(() => {
+                  const childNotes = notes.filter((child) => child.parentId === note.noteId)
+                  const extraCount = note.itemCount + childNotes.length
+                  const activeTab = expandedNote?.noteId === note.noteId ? expandedNote.tab : null
+                  return (
+                    <>
+                      <div className="note-tools" role="tablist" aria-label="Công cụ ghi chú">
+                        <button type="button" role="tab" aria-selected={activeTab === 'attachments'}
+                          className={`note-tool-tab ${activeTab === 'attachments' ? 'active' : ''}`}
+                          onClick={() => openNoteTab(note, 'attachments')}>
+                          📎 Tệp
                         </button>
-                        <button className="icon-button" onClick={() => removeNote(child)} aria-label={`Xóa ${child.title}`}>×</button>
+                        <button type="button" role="tab" aria-selected={activeTab === 'share'}
+                          className={`note-tool-tab ${activeTab === 'share' ? 'active' : ''}`}
+                          onClick={() => openNoteTab(note, 'share')}>
+                          🔗 Chia sẻ
+                        </button>
+                        <button type="button" role="tab" aria-selected={activeTab === 'items'}
+                          className={`note-tool-tab ${activeTab === 'items' ? 'active' : ''}`}
+                          onClick={() => openNoteTab(note, 'items')}>
+                          ☑ {extraCount > 0 ? `Mục con (${extraCount})` : 'Mở rộng'}
+                        </button>
                       </div>
-                    ))}
-                    <button className="subnote-add" onClick={() => setEditor({
-                      ...blankNote(note.categoryId ?? ''),
-                      parentId: note.noteId,
-                    })}>＋ Ghi chú con</button>
-                    {items.map((item) => (
-                      <div className="item-row" key={item.noteItemId}>
-                        <input type="checkbox" checked={item.isCompleted} onChange={(event) => updateItem(item, { isCompleted: event.target.checked })}
-                          aria-label={`Hoàn thành: ${item.title}`} />
-                        <span className={item.isCompleted ? 'item-complete' : ''}>{item.title}</span>
-                        <button className="icon-button" onClick={() => deleteItem(item)} aria-label={`Xóa ${item.title}`}>×</button>
-                      </div>
-                    ))}
-                    <form className="item-add-form" onSubmit={(event) => addItem(note.noteId, event)}>
-                      <input value={itemTitle} maxLength={1000} onChange={(event) => setItemTitle(event.target.value)}
-                        placeholder="Thêm mục con…" aria-label="Mục con mới" />
-                      <button className="icon-button" aria-label="Thêm mục">+</button>
-                    </form>
-                  </div>
-                )}
+                      {activeTab && (
+                        <div className="items-panel">
+                          {activeTab === 'attachments' && (
+                            <AttachmentPanel noteId={note.noteId} onError={setError} />
+                          )}
+                          {activeTab === 'share' && (
+                            <SharePanel noteId={note.noteId} onError={setError} />
+                          )}
+                          {activeTab === 'items' && (
+                            <div className="items-extra-wrap">
+                              <p className="items-subsection-label">Checklist việc cần làm</p>
+                              {items.map((item) => (
+                                <div className="item-row" key={item.noteItemId}>
+                                  <input type="checkbox" checked={item.isCompleted} onChange={(event) => updateItem(item, { isCompleted: event.target.checked })}
+                                    aria-label={`Hoàn thành: ${item.title}`} />
+                                  <span className={item.isCompleted ? 'item-complete' : ''}>{item.title}</span>
+                                  <button className="icon-button" onClick={() => deleteItem(item)} aria-label={`Xóa ${item.title}`}>×</button>
+                                </div>
+                              ))}
+                              <form className="item-add-form" onSubmit={(event) => addItem(note.noteId, event)}>
+                                <input value={itemTitle} maxLength={1000} onChange={(event) => setItemTitle(event.target.value)}
+                                  placeholder="Thêm việc cần làm…" aria-label="Mục con mới" />
+                                <button className="icon-button" aria-label="Thêm mục">+</button>
+                              </form>
+                              <p className="items-subsection-label">Ghi chú con</p>
+                              {childNotes.map((child) => (
+                                <div className="subnote-row" key={child.noteId}>
+                                  <button className="subnote-title" onClick={() => setEditor({ ...child })}>
+                                    ↳ {child.title}
+                                  </button>
+                                  <button className="icon-button" onClick={() => removeNote(child)} aria-label={`Xóa ${child.title}`}>×</button>
+                                </div>
+                              ))}
+                              <button className="subnote-add" onClick={() => setEditor({
+                                ...blankNote(note.categoryId ?? ''),
+                                parentId: note.noteId,
+                              })}>＋ Thêm ghi chú con</button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )
+                })()}
                 <div className="note-actions">
                   <button onClick={() => setEditor({ ...note })}>Chỉnh sửa</button>
                   <button className="delete-action" onClick={() => removeNote(note)}>Xóa</button>

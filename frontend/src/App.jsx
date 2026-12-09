@@ -1029,7 +1029,6 @@ function WorkspaceApp() {
             <span aria-hidden="true">⌕</span>
             <input ref={searchInputRef} type="search" placeholder="Tìm kiếm ghi chú…" value={search}
               onChange={(event) => setSearch(event.target.value)} aria-label="Tìm kiếm ghi chú" />
-            <kbd>Ctrl K</kbd>
           </label>
           <span className="result-count">{visibleNotes.length} ghi chú</span>
         </section>}

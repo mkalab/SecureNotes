@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Http;
@@ -172,7 +173,8 @@ public sealed class AttachmentService(
         Guid noteId,
         Guid attachmentId,
         HttpContext context,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool useHttpContextActor = false)
     {
         EnsureEnabled();
         var attachment = await repository.GetAsync(userId, noteId, attachmentId, cancellationToken);
@@ -199,7 +201,8 @@ public sealed class AttachmentService(
                 throw new CryptographicException("The decrypted attachment length does not match its metadata.");
             }
 
-            await RecordAuditAsync(userId, "attachment_download", attachmentId, context, cancellationToken);
+            var auditUserId = useHttpContextActor ? ResolveActorUserId(context) : userId;
+            await RecordAuditAsync(auditUserId, "attachment_download", attachmentId, context, cancellationToken);
             handedOff = true;
             return new DownloadedAttachment(attachment.FileName, attachment.ContentType, content);
         }
@@ -292,8 +295,14 @@ public sealed class AttachmentService(
         }
     }
 
+    private static Guid? ResolveActorUserId(HttpContext context) =>
+        context.User.Identity?.IsAuthenticated == true
+        && Guid.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId)
+            ? actorId
+            : null;
+
     private async Task RecordAuditAsync(
-        Guid userId,
+        Guid? userId,
         string action,
         Guid attachmentId,
         HttpContext context,

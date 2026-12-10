@@ -18,7 +18,8 @@ public interface IAttachmentService
         Guid noteId,
         Guid attachmentId,
         HttpContext context,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        bool useHttpContextActor = false);
     Task<bool> DeleteAsync(
         Guid userId,
         Guid noteId,

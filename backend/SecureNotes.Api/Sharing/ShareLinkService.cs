@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
@@ -137,11 +138,18 @@ public sealed class ShareLinkService(
     public Task RecordAccessAsync(
         NoteShareAccess access,
         HttpContext context,
-        CancellationToken cancellationToken) =>
-        RecordAuditAsync(access.UserId, "share_access", access.ShareId, context, cancellationToken);
+        CancellationToken cancellationToken,
+        string action = "share_access") =>
+        RecordAuditAsync(ResolveActorUserId(context), action, access.ShareId, context, cancellationToken);
+
+    private static Guid? ResolveActorUserId(HttpContext context) =>
+        context.User.Identity?.IsAuthenticated == true
+        && Guid.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)
+            ? userId
+            : null;
 
     private async Task RecordAuditAsync(
-        Guid userId,
+        Guid? userId,
         string action,
         Guid shareId,
         HttpContext context,

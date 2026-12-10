@@ -32,5 +32,6 @@ public interface IShareLinkService
     Task RecordAccessAsync(
         NoteShareAccess access,
         HttpContext context,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        string action = "share_access");
 }

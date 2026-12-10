@@ -81,7 +81,8 @@ public sealed class SharedNotesController(
             access.NoteId,
             attachmentId,
             HttpContext,
-            cancellationToken);
+            cancellationToken,
+            useHttpContextActor: true);
         if (download is null)
         {
             return NotFound();
@@ -160,7 +161,7 @@ public sealed class SharedNotesController(
             return NotFound();
         }
 
-        await shares.RecordAccessAsync(access, HttpContext, cancellationToken);
+        await shares.RecordAccessAsync(access, HttpContext, cancellationToken, "share_edit");
         return Ok(new SharedNoteResponse(updated.Title, updated.Content, access.Permission, access.ExpiresAt));
     }
 

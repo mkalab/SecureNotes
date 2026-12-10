@@ -569,7 +569,7 @@ const auditActionMeta = {
 }
 
 function formatDeviceSummary(userAgent) {
-  if (!userAgent) return '—'
+  if (!userAgent) return ''
   let browser = userAgent
   if (userAgent.includes('Edg/')) browser = 'Edge'
   else if (userAgent.includes('OPR/') || userAgent.includes('Opera')) browser = 'Opera'
@@ -586,12 +586,6 @@ function formatDeviceSummary(userAgent) {
   else if (userAgent.includes('Linux')) os = 'Linux'
 
   return os ? `${browser} · ${os}` : browser
-}
-
-function formatIpAddress(ip) {
-  if (!ip) return '—'
-  if (ip === '::1' || ip === '127.0.0.1') return `${ip} (Local)`
-  return ip
 }
 
 function AdminPanel({ onError }) {
@@ -705,18 +699,27 @@ function AdminPanel({ onError }) {
         </div>
         <div className="admin-table-wrap admin-audit-scroll">
           <table className="admin-table">
-            <thead><tr><th>Thời gian</th><th>Tài khoản</th><th>Hành động</th><th>IP</th><th>Thiết bị</th></tr></thead>
+            <thead><tr><th>Thời gian</th><th>Tài khoản</th><th>Hành động</th><th>Nguồn truy cập</th></tr></thead>
             <tbody>{filteredAudit.length === 0 ? (
-              <tr><td colSpan={5} className="admin-empty-cell">Không có dòng nhật ký phù hợp.</td></tr>
+              <tr><td colSpan={4} className="admin-empty-cell">Không có dòng nhật ký phù hợp.</td></tr>
             ) : filteredAudit.map((entry) => {
               const meta = auditActionMeta[entry.action] ?? { label: entry.action, tone: 'neutral' }
+              const device = formatDeviceSummary(entry.userAgent)
               return (
                 <tr key={entry.auditLogId}>
                   <td className="audit-time">{new Date(entry.createdAt).toLocaleString('vi-VN')}</td>
-                  <td>{entry.email ?? entry.userId ?? '—'}</td>
+                  <td>{entry.email ?? entry.userId ?? 'Khách / Chưa đăng nhập'}</td>
                   <td><span className={`audit-badge ${meta.tone}`} title={entry.action}>{meta.label}</span></td>
-                  <td><code>{formatIpAddress(entry.ipAddress)}</code></td>
-                  <td title={entry.userAgent ?? ''}>{formatDeviceSummary(entry.userAgent)}</td>
+                  <td title={entry.userAgent ?? ''}>
+                    {!device && !entry.ipAddress ? (
+                      <span className="audit-source-system">Hệ thống / CSDL</span>
+                    ) : (
+                      <span className="audit-source">
+                        {device && <span>{device}</span>}
+                        {entry.ipAddress && <code className="audit-ip-tag">{entry.ipAddress}</code>}
+                      </span>
+                    )}
+                  </td>
                 </tr>
               )
             })}</tbody>

@@ -38,6 +38,9 @@ then
     SQLCMDPASSWORD="$NOTES_MIGRATOR_PASSWORD" "$sqlcmd" \
         -C -S db,1433 -d SecureNotes -U notes_migrator -b \
         -i /bootstrap/008_p8.sql
+    SQLCMDPASSWORD="$NOTES_MIGRATOR_PASSWORD" "$sqlcmd" \
+        -C -S db,1433 -d SecureNotes -U notes_migrator -b \
+        -i /bootstrap/010_oauth_only.sql
 else
     SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" "$sqlcmd" \
         -C -S db,1433 -d master -U sa -b \
@@ -63,6 +66,9 @@ else
     SQLCMDPASSWORD="$NOTES_MIGRATOR_PASSWORD" "$sqlcmd" \
         -C -S db,1433 -d SecureNotes -U notes_migrator -b \
         -i /bootstrap/008_p8.sql
+    SQLCMDPASSWORD="$NOTES_MIGRATOR_PASSWORD" "$sqlcmd" \
+        -C -S db,1433 -d SecureNotes -U notes_migrator -b \
+        -i /bootstrap/010_oauth_only.sql
 fi
 
 if SQLCMDPASSWORD="$NOTES_APP_PASSWORD" "$sqlcmd" \
@@ -106,7 +112,7 @@ SQLCMDPASSWORD="$NOTES_APP_PASSWORD" "$sqlcmd" \
     -Q "EXEC app.GetUserByEmail @Email = N'p1-permission-check@invalid.local';" >/dev/null
 SQLCMDPASSWORD="$NOTES_APP_PASSWORD" "$sqlcmd" \
     -C -S db,1433 -d SecureNotes -U notes_app -b \
-    -Q "BEGIN TRANSACTION; EXEC app.CreateUser @Email = N'p1-create-check@invalid.local', @DekCiphertext = 0x01; ROLLBACK TRANSACTION;" >/dev/null
+    -Q "BEGIN TRANSACTION; EXEC app.CreateGoogleUser @Email = N'p1-create-check@invalid.local', @Subject = N'p1-create-check', @DekCiphertext = 0x01; ROLLBACK TRANSACTION;" >/dev/null
 SQLCMDPASSWORD="$NOTES_APP_PASSWORD" "$sqlcmd" \
     -C -S db,1433 -d SecureNotes -U notes_app -b \
     -Q "EXEC app.GetGoogleUserBySubject @Subject = N'p5-permission-check';" >/dev/null

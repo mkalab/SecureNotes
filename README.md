@@ -18,13 +18,15 @@ SecureNotes là website ghi chú với backend ASP.NET Core, React/Vite và SQL 
 
 File này chứa mật khẩu DB và khóa mã hóa riêng cho máy; script cũng bổ sung các biến mặc định có trong `.env.example`. Nếu `.env` đã tồn tại, script chỉ thêm biến còn thiếu, không ghi đè giá trị đã đặt. Giữ nguyên `.env` cho các lần chạy sau; không commit hoặc chia sẻ. Không xóa hay tạo lại file khi DB đã có dữ liệu mã hóa.
 
+> **Quan trọng (Google OAuth):** Hệ thống hiện đăng nhập duy nhất bằng Google OAuth. Trước khi chạy app, mở `.env` vừa tạo và điền `GOOGLE_OIDC_CLIENT_ID`, `GOOGLE_OIDC_CLIENT_SECRET` (lấy từ Google Cloud Console của nhóm, kèm `GOOGLE_OIDC_REDIRECT_URI=http://localhost:5173/signin-oidc` và `GOOGLE_OIDC_FRONTEND_ORIGIN=http://localhost:5173`), đồng thời thêm email Google vào danh sách **Test users** trên Google Cloud Console nếu app đang ở chế độ Testing.
+
 Mở PowerShell tại thư mục gốc dự án (trên File Explorer, gõ `powershell` vào thanh địa chỉ), rồi khởi động:
 
 ```powershell
 docker compose up --build
 ```
 
-Compose tự chạy SQL Server, khởi tạo schema, API và frontend. Khi các service đã khởi động, mở **http://localhost:5173** và đăng ký tài khoản. Lần sau chạy `docker compose up`; sau khi đổi code cần build lại, chạy `docker compose up --build`.
+Compose tự chạy SQL Server, khởi tạo schema, API và frontend. Khi các service đã khởi động, mở **http://localhost:5173** và bấm **Đăng nhập bằng Google**. Lần sau chạy `docker compose up`; sau khi đổi code cần build lại, chạy `docker compose up --build`.
 
 Dừng bằng `Ctrl+C` hoặc chạy `docker compose down` trong PowerShell khác tại thư mục dự án. Cả hai đều giữ dữ liệu DB. Chỉ chạy `docker compose down -v` nếu muốn xóa DB local. SQL Server Developer có thể cần ít nhất 2 GB RAM.
 
@@ -147,7 +149,7 @@ docker compose up --build
 
 Script tạo `.env` chứa mật khẩu DB và khóa mã hóa riêng cho máy, đồng thời bổ sung các biến mặc định còn thiếu từ `.env.example` mà không ghi đè giá trị hiện có. Giữ nguyên file này cho các lần chạy sau; không commit hoặc chia sẻ. `.env.example` là mẫu cấu hình, không chứa bí mật. SQL Server Developer có thể cần ít nhất 2 GB RAM.
 
-Khi các service đã khởi động, mở **http://localhost:5173** và đăng ký tài khoản.
+Khi các service đã khởi động, mở **http://localhost:5173** và bấm **Đăng nhập bằng Google** (nhớ điền `GOOGLE_OIDC_CLIENT_ID` và `GOOGLE_OIDC_CLIENT_SECRET` trong `.env`).
 
 **Các lần sau:**
 
@@ -223,7 +225,7 @@ Script tạo `.env` với mật khẩu ngẫu nhiên cho SQL logins và khóa m�
 ./scripts/init-local-db.sh
 ```
 
-Script tạo database nếu chưa có, tạo các login cần thiết, chạy/cập nhật migrations `001`–`007` và kiểm tra quyền truy cập. Chạy lại sau khi cập nhật mã nguồn để áp dụng migrations mới; script không xóa dữ liệu hiện có. Đảm bảo SQL Server cho phép kết nối TCP từ máy đang chạy script.
+Script tạo database nếu chưa có, tạo các login cần thiết, chạy/cập nhật migrations `001`–`010` và kiểm tra quyền truy cập. Chạy lại sau khi cập nhật mã nguồn để áp dụng migrations mới; script không xóa dữ liệu hiện có. Đảm bảo SQL Server cho phép kết nối TCP từ máy đang chạy script.
 
 **3. Chạy API** trong terminal tại thư mục gốc. Nạp `.env` mỗi khi mở terminal mới:
 
@@ -254,7 +256,7 @@ npm run dev
 
 `npm ci` chỉ cần sau khi clone hoặc khi dependencies thay đổi; các lần sau chạy `npm run dev`. Mở **http://localhost:5173**. Giữ nguyên `.env` và `SECURENOTES_KEK`; thay hoặc mất khóa này có thể làm dữ liệu đã mã hóa không thể giải mã.
 
-Sau khi ứng dụng chạy, mở giao diện và đăng ký bằng email cùng mật khẩu (tối thiểu 12 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt), rồi tạo ghi chú và danh mục. Mật khẩu được băm PBKDF2-HMAC-SHA256. Phiên đăng nhập dùng cookie HttpOnly, SameSite=Strict, session ID ngẫu nhiên 256 bit lưu phía server dưới dạng hash; mỗi tài khoản có tối đa một phiên với timeout idle 20 phút và tuyệt đối 8 giờ. Các thao tác thay đổi dữ liệu cần `X-CSRF-TOKEN` và Origin hợp lệ. Cấu hình Compose chạy ở `Development`, không dùng để triển khai production.
+Sau khi ứng dụng chạy, mở giao diện và đăng nhập bằng Google OAuth (Authorization Code + PKCE, tùy chọn bật xác minh 2 bước TOTP; tài khoản `admin` bắt buộc bật 2FA), rồi tạo ghi chú và danh mục. Phiên đăng nhập dùng cookie HttpOnly, SameSite=Strict, session ID ngẫu nhiên 256 bit lưu phía server dưới dạng SHA-256 hash; mỗi tài khoản có tối đa một phiên với timeout idle 20 phút và tuyệt đối 8 giờ. Các thao tác thay đổi dữ liệu cần `X-CSRF-TOKEN` và Origin hợp lệ. Cấu hình Compose chạy ở `Development`, không dùng để triển khai production.
 
 API giới hạn body thông thường ở 1 MiB; upload tệp được giới hạn riêng theo cấu hình. Rate limit đăng nhập/đăng ký và upload; lỗi đăng nhập dùng thông báo chung. Security headers được thêm cho API và frontend dev/preview. Riêng Vite dev server cho phép inline script để React Fast Refresh hoạt động; frontend preview giữ CSP chặt hơn (`script-src 'self'`). Mọi API response không được cache. Buổi kiểm thử của nhóm chạy trên máy demo qua localhost, không cần production/cloud; origin mặc định trong `.env.example` phù hợp cho cách chạy này. Nếu triển khai public trong tương lai, phải dùng HTTPS và cấu hình `Security:AllowedOrigins` chính xác, không dùng wildcard.
 

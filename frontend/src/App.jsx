@@ -545,10 +545,60 @@ function TwoFactorSettings({ onError, role }) {
   )
 }
 
+const auditActionMeta = {
+  google_login: { label: 'Đăng nhập Google', tone: 'success' },
+  google_login_failed: { label: 'Đăng nhập Google thất bại', tone: 'danger' },
+  google_two_factor_required: { label: 'Yêu cầu xác minh 2FA', tone: 'warn' },
+  two_factor_enabled: { label: 'Đã bật 2FA', tone: 'success' },
+  two_factor_disabled: { label: 'Đã tắt 2FA', tone: 'neutral' },
+  two_factor_disable_failed: { label: 'Tắt 2FA thất bại', tone: 'danger' },
+  two_factor_login_failed: { label: 'Sai mã 2FA', tone: 'danger' },
+  two_factor_challenge_created: { label: 'Tạo thử thách 2FA', tone: 'warn' },
+  admin_role_granted: { label: 'Cấp quyền Admin', tone: 'info' },
+  admin_user_locked: { label: 'Admin khóa tài khoản', tone: 'danger' },
+  admin_user_unlocked: { label: 'Admin mở khóa', tone: 'success' },
+  admin_sessions_revoked: { label: 'Admin buộc đăng xuất', tone: 'warn' },
+  admin_share_revoked: { label: 'Admin thu hồi link', tone: 'warn' },
+  attachment_uploaded: { label: 'Tải lên tệp', tone: 'info' },
+  attachment_deleted: { label: 'Xóa tệp', tone: 'neutral' },
+  share_created: { label: 'Tạo link chia sẻ', tone: 'info' },
+  share_revoked: { label: 'Thu hồi link chia sẻ', tone: 'neutral' },
+  ownership_violation: { label: 'Vi phạm quyền sở hữu (IDOR)', tone: 'danger' },
+  csrf_violation: { label: 'Vi phạm CSRF', tone: 'danger' },
+  origin_violation: { label: 'Vi phạm Origin', tone: 'danger' },
+}
+
+function formatDeviceSummary(userAgent) {
+  if (!userAgent) return '—'
+  let browser = userAgent
+  if (userAgent.includes('Edg/')) browser = 'Edge'
+  else if (userAgent.includes('OPR/') || userAgent.includes('Opera')) browser = 'Opera'
+  else if (userAgent.includes('Chrome/')) browser = 'Chrome'
+  else if (userAgent.includes('Firefox/')) browser = 'Firefox'
+  else if (userAgent.includes('Safari/') && !userAgent.includes('Chrome/')) browser = 'Safari'
+  else if (userAgent.toLowerCase().includes('curl') || userAgent.toLowerCase().includes('node')) return 'API / Script'
+
+  let os = ''
+  if (userAgent.includes('Windows')) os = 'Windows'
+  else if (userAgent.includes('Mac OS')) os = 'macOS'
+  else if (userAgent.includes('Android')) os = 'Android'
+  else if (userAgent.includes('iPhone') || userAgent.includes('iPad')) os = 'iOS'
+  else if (userAgent.includes('Linux')) os = 'Linux'
+
+  return os ? `${browser} · ${os}` : browser
+}
+
+function formatIpAddress(ip) {
+  if (!ip) return '—'
+  if (ip === '::1' || ip === '127.0.0.1') return `${ip} (Local)`
+  return ip
+}
+
 function AdminPanel({ onError }) {
   const [users, setUsers] = useState([])
   const [auditEntries, setAuditEntries] = useState([])
   const [shares, setShares] = useState([])
+  const [auditFilter, setAuditFilter] = useState('')
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
@@ -579,18 +629,34 @@ function AdminPanel({ onError }) {
     if (description) onError('')
   }
 
+  const filteredAudit = useMemo(() => {
+    const q = auditFilter.trim().toLowerCase()
+    if (!q) return auditEntries
+    return auditEntries.filter((entry) => {
+      const meta = auditActionMeta[entry.action]
+      const hay = `${entry.email ?? ''} ${entry.action} ${meta?.label ?? ''} ${entry.ipAddress ?? ''}`.toLowerCase()
+      return hay.includes(q)
+    })
+  }, [auditEntries, auditFilter])
+
   return (
     <section className="admin-panel" aria-label="Quản trị hệ thống">
       <section>
-        <h2>Tài khoản</h2>
+        <div className="admin-section-header">
+          <h2>Tài khoản ({users.length})</h2>
+          <button type="button" className="secondary-button admin-refresh" disabled={busy} onClick={() => load().catch((e) => onError(e.message))}>
+            ↻ Làm mới
+          </button>
+        </div>
         <div className="admin-table-wrap">
           <table className="admin-table">
             <thead><tr><th>Email</th><th>Vai trò</th><th>Trạng thái</th><th>2FA</th><th>Thao tác</th></tr></thead>
             <tbody>{users.map((user) => (
               <tr key={user.userId}>
-                <td>{user.email}</td><td>{user.role}</td>
-                <td>{user.isDisabled ? 'Đã khóa' : 'Hoạt động'}</td>
-                <td>{user.twoFactorEnabled ? 'Bật' : 'Tắt'}</td>
+                <td>{user.email}</td>
+                <td><span className={`audit-badge ${user.role === 'admin' ? 'info' : 'neutral'}`}>{user.role === 'admin' ? 'Quản trị' : 'Người dùng'}</span></td>
+                <td><span className={`audit-badge ${user.isDisabled ? 'danger' : 'success'}`}>{user.isDisabled ? 'Đã khóa' : 'Hoạt động'}</span></td>
+                <td><span className={`audit-badge ${user.twoFactorEnabled ? 'success' : 'neutral'}`}>{user.twoFactorEnabled ? 'Đang bật' : 'Chưa bật'}</span></td>
                 <td className="admin-actions">
                   <button disabled={busy} onClick={() => act(
                     `/api/console-4d91/users/${user.userId}/${user.isDisabled ? 'unlock' : 'lock'}`,
@@ -605,15 +671,19 @@ function AdminPanel({ onError }) {
         </div>
       </section>
       <section>
-        <h2>Link chia sẻ</h2>
+        <h2>Link chia sẻ ({shares.length})</h2>
         <div className="admin-table-wrap">
           <table className="admin-table">
-            <thead><tr><th>Chủ sở hữu</th><th>Ghi chú ID</th><th>Quyền</th><th>Hết hạn</th><th>Trạng thái</th><th></th></tr></thead>
-            <tbody>{shares.map((share) => (
+            <thead><tr><th>Chủ sở hữu</th><th>Ghi chú</th><th>Quyền</th><th>Hết hạn</th><th>Trạng thái</th><th></th></tr></thead>
+            <tbody>{shares.length === 0 ? (
+              <tr><td colSpan={6} className="admin-empty-cell">Chưa có link chia sẻ nào.</td></tr>
+            ) : shares.map((share) => (
               <tr key={share.shareId}>
-                <td>{share.email}</td><td><code>{share.noteId}</code></td><td>{share.permission}</td>
+                <td>{share.email}</td>
+                <td><code title={share.noteId}>{share.noteId.slice(0, 8)}…</code></td>
+                <td>{share.permission === 'edit' ? 'Được sửa' : 'Chỉ xem'}</td>
                 <td>{new Date(share.expiresAt).toLocaleString('vi-VN')}</td>
-                <td>{share.revokedAt ? 'Đã thu hồi' : 'Đang hoạt động'}</td>
+                <td><span className={`audit-badge ${share.revokedAt ? 'danger' : 'success'}`}>{share.revokedAt ? 'Đã thu hồi' : 'Đang hoạt động'}</span></td>
                 <td>{!share.revokedAt && <button disabled={busy}
                   onClick={() => act(`/api/console-4d91/shares/${share.shareId}/revoke`, 'share')}>Thu hồi</button>}</td>
               </tr>
@@ -622,17 +692,34 @@ function AdminPanel({ onError }) {
         </div>
       </section>
       <section>
-        <h2>Nhật ký kiểm toán</h2>
-        <div className="admin-table-wrap">
+        <div className="admin-section-header">
+          <h2>Nhật ký kiểm toán ({filteredAudit.length})</h2>
+          <input
+            type="search"
+            className="admin-filter-input"
+            placeholder="Lọc theo email, hành động, IP…"
+            value={auditFilter}
+            onChange={(event) => setAuditFilter(event.target.value)}
+            aria-label="Lọc nhật ký kiểm toán"
+          />
+        </div>
+        <div className="admin-table-wrap admin-audit-scroll">
           <table className="admin-table">
-            <thead><tr><th>Thời gian</th><th>Tài khoản</th><th>Hành động</th><th>IP</th><th>User-Agent</th></tr></thead>
-            <tbody>{auditEntries.map((entry) => (
-              <tr key={entry.auditLogId}>
-                <td>{new Date(entry.createdAt).toLocaleString('vi-VN')}</td>
-                <td>{entry.email ?? entry.userId ?? '—'}</td><td>{entry.action}</td>
-                <td>{entry.ipAddress ?? '—'}</td><td>{entry.userAgent ?? '—'}</td>
-              </tr>
-            ))}</tbody>
+            <thead><tr><th>Thời gian</th><th>Tài khoản</th><th>Hành động</th><th>IP</th><th>Thiết bị</th></tr></thead>
+            <tbody>{filteredAudit.length === 0 ? (
+              <tr><td colSpan={5} className="admin-empty-cell">Không có dòng nhật ký phù hợp.</td></tr>
+            ) : filteredAudit.map((entry) => {
+              const meta = auditActionMeta[entry.action] ?? { label: entry.action, tone: 'neutral' }
+              return (
+                <tr key={entry.auditLogId}>
+                  <td className="audit-time">{new Date(entry.createdAt).toLocaleString('vi-VN')}</td>
+                  <td>{entry.email ?? entry.userId ?? '—'}</td>
+                  <td><span className={`audit-badge ${meta.tone}`} title={entry.action}>{meta.label}</span></td>
+                  <td><code>{formatIpAddress(entry.ipAddress)}</code></td>
+                  <td title={entry.userAgent ?? ''}>{formatDeviceSummary(entry.userAgent)}</td>
+                </tr>
+              )
+            })}</tbody>
           </table>
         </div>
       </section>

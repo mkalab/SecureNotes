@@ -1541,6 +1541,97 @@ button {
   opacity: 0.5;
 }
 
+.admin-section-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.admin-section-header h2 {
+  margin: 0;
+}
+
+.admin-refresh {
+  min-height: 32px;
+  padding: 5px 11px;
+  font-size: 0.75rem;
+}
+
+.admin-filter-input {
+  width: min(100%, 260px);
+  height: 34px;
+  padding: 6px 10px;
+  border: 1px solid #dfe3eb;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #252e40;
+  font-size: 0.78rem;
+}
+
+.admin-audit-scroll {
+  max-height: 430px;
+  overflow-y: auto;
+}
+
+.admin-audit-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #fff;
+}
+
+.admin-table tbody tr:hover {
+  background: #f8faff;
+}
+
+.audit-time {
+  white-space: nowrap;
+  color: #64748b;
+}
+
+.audit-badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.audit-badge.success {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.audit-badge.danger {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.audit-badge.warn {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.audit-badge.info {
+  background: #eef2ff;
+  color: #4338ca;
+}
+
+.audit-badge.neutral {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.admin-empty-cell {
+  color: #848da0;
+  text-align: center;
+  padding: 20px !important;
+}
+
 .admin-actions {
   display: flex;
   flex-wrap: wrap;

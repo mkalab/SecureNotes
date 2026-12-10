@@ -1382,6 +1382,61 @@ button {
   color: #f8fafc;
 }
 
+.totp-modal {
+  width: min(100%, 420px);
+}
+
+.totp-modal-form {
+  display: grid;
+  gap: 10px;
+}
+
+.totp-modal-hint {
+  margin: 0;
+  color: #4b5563 !important;
+  font-size: 0.84rem !important;
+  line-height: 1.5;
+}
+
+.totp-qr-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.totp-qr-large {
+  display: block;
+  width: 220px;
+  height: 220px;
+  image-rendering: pixelated;
+}
+
+.totp-manual-box {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  text-align: center;
+}
+
+.totp-manual-box span {
+  color: #64748b;
+  font-size: 0.75rem;
+}
+
+.totp-manual-box code {
+  color: #1e293b;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  overflow-wrap: anywhere;
+}
+
 .totp-qr {
   display: block;
   width: 164px;
@@ -1390,6 +1445,7 @@ button {
   padding: 6px;
   border-radius: 10px;
   background: #fff;
+  image-rendering: pixelated;
 }
 
 .totp-secret {

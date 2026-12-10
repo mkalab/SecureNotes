@@ -388,6 +388,7 @@ function TwoFactorSettings({ onError }) {
   const [code, setCode] = useState('')
   const [recoveryCodes, setRecoveryCodes] = useState([])
   const [status, setStatus] = useState('')
+  const [modalError, setModalError] = useState('')
   const [busy, setBusy] = useState(false)
 
   const refresh = useCallback(async () => {
@@ -402,9 +403,14 @@ function TwoFactorSettings({ onError }) {
   async function beginEnrollment() {
     setBusy(true)
     setStatus('')
+    setModalError('')
     try {
       const result = await request('/api/auth/2fa/enroll', { method: 'POST' })
-      const qr = await QRCode.toDataURL(result.authenticatorUri, { width: 172, margin: 2 })
+      const qr = await QRCode.toDataURL(result.authenticatorUri, {
+        width: 240,
+        margin: 4,
+        errorCorrectionLevel: 'M',
+      })
       setQrDataUrl(qr)
       setEnrollment(result)
     } catch (enrollError) {
@@ -418,10 +424,11 @@ function TwoFactorSettings({ onError }) {
     event.preventDefault()
     setBusy(true)
     setStatus('')
+    setModalError('')
     try {
       const result = await request('/api/auth/2fa/enable', {
         method: 'POST',
-        body: JSON.stringify({ code }),
+        body: JSON.stringify({ code: code.trim() }),
       })
       setRecoveryCodes(result.recoveryCodes)
       setEnabled(true)
@@ -430,6 +437,7 @@ function TwoFactorSettings({ onError }) {
       setCode('')
       setStatus('Lưu các mã dự phòng ở nơi an toàn. Chúng chỉ được hiển thị lần này.')
     } catch (enableError) {
+      setModalError(enableError.message)
       onError(enableError.message)
     } finally {
       setBusy(false)
@@ -472,19 +480,54 @@ function TwoFactorSettings({ onError }) {
         </button>
       )}
       {enrollment && (
-        <form className="security-form" onSubmit={enable}>
-          <p>Quét mã QR bằng ứng dụng xác thực:</p>
-          {qrDataUrl && (
-            <img className="totp-qr" src={qrDataUrl} alt="Mã QR thiết lập xác minh hai bước" />
-          )}
-          <p>Hoặc nhập khóa thủ công:</p>
-          <code className="totp-secret">{enrollment.secret}</code>
-          <label htmlFor="totp-enable-code">Mã xác minh 6 chữ số</label>
-          <input id="totp-enable-code" inputMode="numeric" autoComplete="one-time-code"
-            minLength={6} maxLength={6} required value={code}
-            onChange={(event) => setCode(event.target.value)} />
-          <button className="secondary-button" disabled={busy}>Bật xác minh</button>
-        </form>
+        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget && !busy) {
+            setEnrollment(null)
+            setQrDataUrl('')
+            setModalError('')
+          }
+        }}>
+          <section className="note-editor totp-modal" role="dialog" aria-modal="true" aria-labelledby="totp-modal-title">
+            <div className="editor-heading">
+              <div>
+                <p className="eyebrow">Xác minh hai bước</p>
+                <h2 id="totp-modal-title">Quét mã QR bằng ứng dụng xác thực</h2>
+              </div>
+              <button type="button" className="icon-button" aria-label="Đóng" onClick={() => {
+                setEnrollment(null)
+                setQrDataUrl('')
+                setModalError('')
+              }}>×</button>
+            </div>
+            <form onSubmit={enable} className="totp-modal-form">
+              <p className="totp-modal-hint">
+                Mở <strong>Google Authenticator</strong> / <strong>Microsoft Authenticator</strong> → bấm <strong>+</strong> → <strong>Quét mã QR</strong>.
+              </p>
+              {qrDataUrl && (
+                <div className="totp-qr-wrap">
+                  <img className="totp-qr-large" src={qrDataUrl} alt="Mã QR thiết lập xác minh hai bước" />
+                </div>
+              )}
+              <div className="totp-manual-box">
+                <span>Hoặc nhập khóa thủ công:</span>
+                <code>{enrollment.secret}</code>
+              </div>
+              {modalError && <div className="notice-error" role="alert">{modalError}</div>}
+              <label htmlFor="totp-enable-code">Mã xác minh 6 chữ số</label>
+              <input id="totp-enable-code" inputMode="numeric" autoComplete="one-time-code" autoFocus
+                minLength={6} maxLength={6} pattern="\d{6}" required placeholder="Nhập 6 số từ ứng dụng"
+                value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} />
+              <div className="editor-footer">
+                <button type="button" className="secondary-button" disabled={busy} onClick={() => {
+                  setEnrollment(null)
+                  setQrDataUrl('')
+                  setModalError('')
+                }}>Hủy</button>
+                <button className="primary-button" disabled={busy}>{busy ? 'Đang bật…' : 'Bật xác minh'}</button>
+              </div>
+            </form>
+          </section>
+        </div>
       )}
       {enabled && (
         <form className="security-form" onSubmit={disable}>

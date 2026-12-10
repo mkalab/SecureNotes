@@ -381,7 +381,7 @@ function isSafeHttpUrl(value) {
   }
 }
 
-function TwoFactorSettings({ onError }) {
+function TwoFactorSettings({ onError, role }) {
   const [enabled, setEnabled] = useState(false)
   const [enrollment, setEnrollment] = useState(null)
   const [qrDataUrl, setQrDataUrl] = useState('')
@@ -530,12 +530,16 @@ function TwoFactorSettings({ onError }) {
         </div>
       )}
       {enabled && (
-        <form className="security-form" onSubmit={disable}>
-          <label htmlFor="totp-disable-code">Mã xác minh để tắt</label>
-          <input id="totp-disable-code" autoComplete="one-time-code" minLength={6} maxLength={32}
-            required value={code} onChange={(event) => setCode(event.target.value)} />
-          <button className="secondary-button" disabled={busy}>Tắt xác minh</button>
-        </form>
+        role === 'admin' ? (
+          <p>Bắt buộc duy trì 2FA đối với tài khoản quản trị.</p>
+        ) : (
+          <form className="security-form" onSubmit={disable}>
+            <label htmlFor="totp-disable-code">Mã xác minh để tắt</label>
+            <input id="totp-disable-code" autoComplete="one-time-code" minLength={6} maxLength={32}
+              required value={code} onChange={(event) => setCode(event.target.value)} />
+            <button className="secondary-button" disabled={busy}>Tắt xác minh</button>
+          </form>
+        )
       )}
     </details>
   )
@@ -981,7 +985,7 @@ function WorkspaceApp() {
           </form>
         </div>
         <div className="sidebar-bottom">
-          <TwoFactorSettings onError={setError} />
+          <TwoFactorSettings onError={setError} role={account.role} />
           <span className="avatar">{account.email[0]?.toUpperCase()}</span>
           <span className="account-email" title={account.email}>{account.email}</span>
           <button className="icon-button logout-button" onClick={logout} aria-label="Đăng xuất" title="Đăng xuất">↗</button>

@@ -32,16 +32,26 @@ button {
 }
 
 .auth-card {
-  width: min(100%, 430px);
-  padding: 38px;
-  border: 1px solid #e8eaf1;
-  border-radius: 20px;
+  width: min(100%, 380px);
+  padding: 34px 32px;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
   background: #fff;
-  box-shadow: 0 24px 70px rgb(15 23 42 / 9%);
+  box-shadow: 0 12px 36px rgb(15 23 42 / 7%);
+  text-align: center;
+}
+
+.auth-card.is-two-factor {
+  width: min(100%, 410px);
+  text-align: left;
 }
 
 .auth-card .brand-mark {
-  margin-bottom: 28px;
+  margin: 0 auto 18px;
+}
+
+.auth-card.is-two-factor .brand-mark {
+  margin: 0 0 20px;
 }
 
 .brand-mark {
@@ -69,13 +79,15 @@ button {
 .auth-card h1 {
   margin: 0;
   color: #182033;
-  font-size: 1.8rem;
-  letter-spacing: -0.04em;
+  font-size: 1.55rem;
+  letter-spacing: -0.03em;
 }
 
 .auth-copy {
-  margin: 10px 0 28px;
-  color: #778096;
+  margin: 8px 0 24px;
+  color: #64748b;
+  font-size: 0.94rem;
+  line-height: 1.5;
 }
 
 .auth-form,
@@ -176,20 +188,30 @@ button {
 }
 
 .google-login-button {
-  min-height: 42px;
+  min-height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #dfe3eb;
-  border-radius: 9px;
+  gap: 10px;
+  padding: 0 16px;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
   background: #fff;
-  color: #30394b;
-  font-weight: 700;
+  color: #1f2937;
+  font-size: 0.95rem;
+  font-weight: 600;
   text-decoration: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .google-login-button:hover {
-  background: #f8f9fc;
+  background: #f9fafb;
+  border-color: #9ca3af;
+  box-shadow: 0 2px 6px rgb(15 23 42 / 6%);
+}
+
+.google-icon {
+  flex: none;
 }
 
 .auth-switch {

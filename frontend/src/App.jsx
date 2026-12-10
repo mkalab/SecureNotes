@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import QRCode from 'qrcode'
 import './App.css'
 
 const colors = ['#fff8c5', '#fde2e2', '#dbeafe', '#dcfce7', '#f3e8ff', '#ffffff']
@@ -383,6 +384,7 @@ function isSafeHttpUrl(value) {
 function TwoFactorSettings({ onError }) {
   const [enabled, setEnabled] = useState(false)
   const [enrollment, setEnrollment] = useState(null)
+  const [qrDataUrl, setQrDataUrl] = useState('')
   const [code, setCode] = useState('')
   const [recoveryCodes, setRecoveryCodes] = useState([])
   const [status, setStatus] = useState('')
@@ -401,7 +403,10 @@ function TwoFactorSettings({ onError }) {
     setBusy(true)
     setStatus('')
     try {
-      setEnrollment(await request('/api/auth/2fa/enroll', { method: 'POST' }))
+      const result = await request('/api/auth/2fa/enroll', { method: 'POST' })
+      const qr = await QRCode.toDataURL(result.authenticatorUri, { width: 172, margin: 2 })
+      setQrDataUrl(qr)
+      setEnrollment(result)
     } catch (enrollError) {
       onError(enrollError.message)
     } finally {
@@ -421,6 +426,7 @@ function TwoFactorSettings({ onError }) {
       setRecoveryCodes(result.recoveryCodes)
       setEnabled(true)
       setEnrollment(null)
+      setQrDataUrl('')
       setCode('')
       setStatus('Lưu các mã dự phòng ở nơi an toàn. Chúng chỉ được hiển thị lần này.')
     } catch (enableError) {
@@ -467,9 +473,12 @@ function TwoFactorSettings({ onError }) {
       )}
       {enrollment && (
         <form className="security-form" onSubmit={enable}>
-          <p>Thêm khóa này vào ứng dụng xác thực:</p>
+          <p>Quét mã QR bằng ứng dụng xác thực:</p>
+          {qrDataUrl && (
+            <img className="totp-qr" src={qrDataUrl} alt="Mã QR thiết lập xác minh hai bước" />
+          )}
+          <p>Hoặc nhập khóa thủ công:</p>
           <code className="totp-secret">{enrollment.secret}</code>
-          <p className="totp-uri">{enrollment.authenticatorUri}</p>
           <label htmlFor="totp-enable-code">Mã xác minh 6 chữ số</label>
           <input id="totp-enable-code" inputMode="numeric" autoComplete="one-time-code"
             minLength={6} maxLength={6} required value={code}

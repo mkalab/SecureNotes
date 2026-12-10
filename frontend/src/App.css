@@ -1382,6 +1382,16 @@ button {
   color: #f8fafc;
 }
 
+.totp-qr {
+  display: block;
+  width: 164px;
+  height: 164px;
+  margin: 6px 0;
+  padding: 6px;
+  border-radius: 10px;
+  background: #fff;
+}
+
 .totp-secret {
   overflow-wrap: anywhere;
   color: #fff;

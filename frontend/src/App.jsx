@@ -4,12 +4,10 @@ import './App.css'
 const colors = ['#fff8c5', '#fde2e2', '#dbeafe', '#dcfce7', '#f3e8ff', '#ffffff']
 const googleAuthErrors = {
   google_unavailable: 'Đăng nhập Google chưa được cấu hình trên máy chủ này.',
-  google_failed: 'Không thể hoàn tất đăng nhập Google. Hãy thử lại hoặc đăng nhập bằng email và mật khẩu.',
-  google_link_failed: 'Không thể liên kết tài khoản Google. Hãy kiểm tra mật khẩu và thử lại.',
+  google_failed: 'Không thể hoàn tất đăng nhập Google. Vui lòng thử lại.',
   admin_two_factor_required: 'Tài khoản quản trị phải bật xác minh hai bước trước khi đăng nhập.',
 }
 const googleAuthStatuses = {
-  google_linked: 'Đã liên kết tài khoản Google. Lần sau bạn có thể đăng nhập bằng Google.',
   two_factor_required: 'Nhập mã từ ứng dụng xác thực hoặc một mã dự phòng.',
 }
 
@@ -589,17 +587,12 @@ function AdminPanel({ onError }) {
 function WorkspaceApp() {
   const [account, setAccount] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
-  const [authMode, setAuthMode] = useState('login')
   const [authError, setAuthError] = useState(() => (
     googleAuthErrors[new URLSearchParams(window.location.search).get('authError')] ?? ''
   ))
   const [authStatus, setAuthStatus] = useState(() => (
     googleAuthStatuses[new URLSearchParams(window.location.search).get('authStatus')] ?? ''
   ))
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [linkCsrfToken, setLinkCsrfToken] = useState('')
-  const [linkPassword, setLinkPassword] = useState('')
   const [notes, setNotes] = useState([])
   const [categories, setCategories] = useState([])
   const [categoryId, setCategoryId] = useState('')
@@ -614,8 +607,6 @@ function WorkspaceApp() {
     () => new URLSearchParams(window.location.search).get('authStatus') === 'two_factor_required',
   )
   const [twoFactorCode, setTwoFactorCode] = useState('')
-  const [emailVerifyPending, setEmailVerifyPending] = useState(null)
-  const [emailOtpCode, setEmailOtpCode] = useState('')
   const [adminMode, setAdminMode] = useState(false)
   const searchInputRef = useRef(null)
 
@@ -681,39 +672,6 @@ function WorkspaceApp() {
     [notes, search],
   )
 
-  async function submitAuth(event) {
-    event.preventDefault()
-    setBusy(true)
-    setAuthError('')
-    try {
-      const path = authMode === 'register' ? '/api/auth/register' : '/api/auth/login'
-      const me = await request(path, {
-        method: 'POST',
-        body: JSON.stringify({ email, password }),
-      })
-      if (me.requiresTwoFactor) {
-        setTwoFactorPending(true)
-        setPassword('')
-        setAuthStatus('two_factor_required')
-        return
-      }
-      if (me.requiresEmailVerification) {
-        setEmailVerifyPending({ verificationId: me.verificationId, email: me.email })
-        setEmailOtpCode('')
-        setPassword('')
-        setAuthStatus(`Đã gửi mã OTP 6 chữ số tới ${me.email}. Vui lòng kiểm tra hộp thư (hoặc thư rác/Spam).`)
-        return
-      }
-      setAccount(me)
-      setPassword('')
-      setAuthStatus('')
-    } catch (submitError) {
-      setAuthError(submitError.message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
   async function logout() {
     setError('')
     try {
@@ -728,8 +686,6 @@ function WorkspaceApp() {
       setEditor(null)
       setEditorError('')
       setCategoryName('')
-      setLinkPassword('')
-      setLinkCsrfToken('')
       setAuthError('')
       setAuthStatus('')
     } catch (logoutError) {
@@ -749,30 +705,6 @@ function WorkspaceApp() {
       setAccount(me)
       setTwoFactorPending(false)
       setTwoFactorCode('')
-      setAuthStatus('')
-    } catch (verifyError) {
-      setAuthError(verifyError.message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function submitEmailVerification(event) {
-    event.preventDefault()
-    if (!emailVerifyPending) return
-    setBusy(true)
-    setAuthError('')
-    try {
-      const me = await request('/api/auth/register/verify', {
-        method: 'POST',
-        body: JSON.stringify({
-          verificationId: emailVerifyPending.verificationId,
-          code: emailOtpCode.trim(),
-        }),
-      })
-      setAccount(me)
-      setEmailVerifyPending(null)
-      setEmailOtpCode('')
       setAuthStatus('')
     } catch (verifyError) {
       setAuthError(verifyError.message)
@@ -918,12 +850,10 @@ function WorkspaceApp() {
         <section className="auth-card">
           <div className="brand-mark" aria-hidden="true">S</div>
           <p className="eyebrow">Không gian riêng tư</p>
-          <h1>{twoFactorPending ? 'Xác minh hai bước' : emailVerifyPending ? 'Xác thực email đăng ký' : authMode === 'login' ? 'Chào mừng trở lại' : 'Tạo tài khoản'}</h1>
+          <h1>{twoFactorPending ? 'Xác minh hai bước' : 'Đăng nhập SecureNotes'}</h1>
           <p className="auth-copy">{twoFactorPending
             ? 'Nhập mã 6 chữ số trong ứng dụng xác thực hoặc một mã dự phòng.'
-            : emailVerifyPending
-              ? `Nhập mã OTP 6 chữ số đã gửi tới ${emailVerifyPending.email} (hiệu lực 5 phút).`
-              : 'Ghi lại ý tưởng, sắp xếp chúng theo cách của bạn.'}</p>
+            : 'Ghi lại ý tưởng, bảo vệ an toàn qua tài khoản Google của bạn.'}</p>
           {twoFactorPending ? (
             <form onSubmit={submitTwoFactor} className="auth-form">
               <label htmlFor="two-factor-code">Mã xác minh hoặc mã dự phòng</label>
@@ -940,56 +870,13 @@ function WorkspaceApp() {
                 setAuthStatus('')
               }}>Hủy và đăng nhập lại</button>
             </form>
-          ) : emailVerifyPending ? (
-            <form onSubmit={submitEmailVerification} className="auth-form">
-              <label htmlFor="email-otp-code">Mã xác nhận 6 chữ số</label>
-              <input id="email-otp-code" inputMode="numeric" autoComplete="one-time-code" autoFocus required
-                minLength={6} maxLength={6} pattern="\d{6}" placeholder="Nhập 6 chữ số"
-                value={emailOtpCode} onChange={(event) => setEmailOtpCode(event.target.value.replace(/\D/g, '').slice(0, 6))} />
-              {authError && <p className="form-error" role="alert">{authError}</p>}
-              <button className="primary-button auth-submit" disabled={busy}>
-                {busy ? 'Đang xác thực…' : 'Xác nhận và tạo tài khoản'}
-              </button>
-              <button type="button" className="text-button" onClick={() => {
-                setEmailVerifyPending(null)
-                setEmailOtpCode('')
-                setAuthError('')
-                setAuthStatus('')
-              }}>Quay lại sửa email</button>
-            </form>
           ) : (
-            <>
-              <form onSubmit={submitAuth} className="auth-form">
-                <label htmlFor="email">Email</label>
-                <input id="email" type="email" autoComplete="email" required maxLength={320}
-                  value={email} onChange={(event) => setEmail(event.target.value)} />
-                <label htmlFor="password">Mật khẩu</label>
-                <input id="password" type="password" autoComplete="off"
-                  required minLength={authMode === 'register' ? 12 : 1} maxLength={128}
-                  pattern={authMode === 'register' ? '(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{12,128}' : undefined}
-                  title={authMode === 'register' ? 'Cần ít nhất 12 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt.' : undefined}
-                  value={password} onChange={(event) => setPassword(event.target.value)} />
-                {authError && <p className="form-error" role="alert">{authError}</p>}
-                <button className="primary-button auth-submit" disabled={busy}>
-                  {busy ? 'Đang xử lý…' : authMode === 'login' ? 'Đăng nhập' : 'Đăng ký'}
-                </button>
-              </form>
-              {authMode === 'login' && (
-                <>
-                  <div className="auth-divider"><span>hoặc</span></div>
-                  <a className="google-login-button" href="/api/auth/google?returnUrl=%2F">
-                    Tiếp tục với Google
-                  </a>
-                </>
-              )}
-              <p className="auth-switch">
-                {authMode === 'login' ? 'Chưa có tài khoản?' : 'Đã có tài khoản?'}{' '}
-                <button className="text-button" onClick={() => {
-                  setAuthMode(authMode === 'login' ? 'register' : 'login')
-                  setAuthError('')
-                }}>{authMode === 'login' ? 'Đăng ký' : 'Đăng nhập'}</button>
-              </p>
-            </>
+            <div className="auth-form">
+              {authError && <p className="form-error" role="alert">{authError}</p>}
+              <a className="google-login-button" href="/api/auth/google?returnUrl=%2F">
+                Tiếp tục với Google
+              </a>
+            </div>
           )}
           {authStatus && <p className="notice-success" role="status">{googleAuthStatuses[authStatus] ?? authStatus}</p>}
         </section>
@@ -1043,22 +930,6 @@ function WorkspaceApp() {
         </div>
         <div className="sidebar-bottom">
           <TwoFactorSettings onError={setError} />
-          <details className="google-link-settings" onToggle={(event) => {
-            if (!event.currentTarget.open || linkCsrfToken) return
-            request('/api/csrf')
-              .then(({ requestToken }) => setLinkCsrfToken(requestToken))
-              .catch((csrfError) => setError(csrfError.message))
-          }}>
-            <summary>Cài đặt liên kết</summary>
-            <form method="post" action="/api/auth/google/link">
-              <input type="hidden" name="__RequestVerificationToken" value={linkCsrfToken} />
-              <label htmlFor="google-link-password">Xác nhận mật khẩu</label>
-              <input id="google-link-password" name="Password" type="password" autoComplete="current-password"
-                required maxLength={128} value={linkPassword}
-                onChange={(event) => setLinkPassword(event.target.value)} />
-              <button className="secondary-button" disabled={!linkCsrfToken}>Liên kết Google</button>
-            </form>
-          </details>
           <span className="avatar">{account.email[0]?.toUpperCase()}</span>
           <span className="account-email" title={account.email}>{account.email}</span>
           <button className="icon-button logout-button" onClick={logout} aria-label="Đăng xuất" title="Đăng xuất">↗</button>
@@ -1069,7 +940,7 @@ function WorkspaceApp() {
         <header className="topbar">
           <div>
             <p className="eyebrow">{adminMode ? 'Quản trị hệ thống' : 'Ghi chú của bạn'}</p>
-            <h1>{adminMode ? 'Bảng quản trị' : categoryId ? categories.find((category) => category.categoryId === categoryId)?.name : 'Notes Manager'}</h1>
+            <h1>{adminMode ? 'Bảng quản trị' : categoryId ? categories.find((category) => category.categoryId === categoryId)?.name : 'Tất cả ghi chú'}</h1>
           </div>
           {!adminMode && <button className="primary-button create-button" onClick={() => setEditor(blankNote(categoryId))}>
             <span aria-hidden="true">+</span> Ghi chú mới

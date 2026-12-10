@@ -5,8 +5,6 @@ public sealed record AdminUser(
     string Email,
     string Role,
     bool IsDisabled,
-    int FailedCount,
-    DateTime? LockedUntil,
     bool TwoFactorEnabled,
     DateTime CreatedAt);
 

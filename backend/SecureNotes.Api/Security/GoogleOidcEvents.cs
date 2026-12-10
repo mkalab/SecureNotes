@@ -32,91 +32,30 @@ public sealed class GoogleOidcEvents(
         }
 
         var users = context.HttpContext.RequestServices.GetRequiredService<IUserRepository>();
-        UserCredential? user;
-        var linkUserIdValue = context.Properties?.Items.TryGetValue("linkUserId", out var linkUserIdItem) == true
-            ? linkUserIdItem
-            : null;
-        if (linkUserIdValue is not null)
+        var user = await users.GetByGoogleSubjectAsync(subject, context.HttpContext.RequestAborted);
+        if (user is null)
         {
-            var linkSessionHash = context.Properties?.Items.TryGetValue("linkSessionHash", out var linkSessionHashItem) == true
-                ? linkSessionHashItem
-                : null;
-            if (!Guid.TryParse(linkUserIdValue, out var linkUserId)
-                || string.IsNullOrEmpty(linkSessionHash))
-            {
-                throw new AuthenticationFailureException("The account-link request is invalid.");
-            }
-
+            var userDataKey = cryptoService.CreateUserDataKey();
             try
             {
-                var sessions = context.HttpContext.RequestServices.GetRequiredService<ISessionRepository>();
-                var sessionHash = WebEncoders.Base64UrlDecode(linkSessionHash);
-                if (sessionHash.Length != 32)
-                {
-                    throw new AuthenticationFailureException("The account-link session is invalid.");
-                }
-
-                if (!await sessions.ValidateAndTouchAsync(
-                    sessionHash,
-                    DateTime.UtcNow,
-                    20,
-                    context.HttpContext.RequestAborted))
-                {
-                    throw new AuthenticationFailureException("The account-link session is no longer valid.");
-                }
-
-                if (await users.GetByGoogleSubjectAsync(subject, context.HttpContext.RequestAborted) is not null)
-                {
-                    throw new AuthenticationFailureException("This Google identity is already linked.");
-                }
-
-                user = await users.LinkGoogleLoginAsync(
-                    linkUserId,
+                user = await users.CreateGoogleUserAsync(
+                    email!,
                     subject,
+                    cryptoService.ProtectUserDataKey(userDataKey),
                     context.HttpContext.RequestAborted);
             }
-            catch (SqlException exception) when (exception.Number is 2601 or 2627 or 50003 or 50004)
+            catch (SqlException exception) when (exception.Number is 2601 or 2627 or 50002 or 50003)
             {
-                throw new AuthenticationFailureException("This Google identity cannot be linked.", exception);
-            }
-            catch (FormatException exception)
-            {
-                throw new AuthenticationFailureException("The account-link session is invalid.", exception);
-            }
-        }
-        else
-        {
-            user = await users.GetByGoogleSubjectAsync(subject, context.HttpContext.RequestAborted);
-            if (user is null)
-            {
-                if (await users.GetByEmailAsync(email!, context.HttpContext.RequestAborted) is not null)
+                user = await users.GetByGoogleSubjectAsync(subject, context.HttpContext.RequestAborted);
+                if (user is null)
                 {
                     throw new AuthenticationFailureException(
-                        "This Google account cannot be linked automatically to an existing account.");
+                        "Unable to sign in with this Google account.", exception);
                 }
-
-                var userDataKey = cryptoService.CreateUserDataKey();
-                try
-                {
-                    user = await users.CreateGoogleUserAsync(
-                        email!,
-                        subject,
-                        cryptoService.ProtectUserDataKey(userDataKey),
-                        context.HttpContext.RequestAborted);
-                }
-                catch (SqlException exception) when (exception.Number is 2601 or 2627 or 50002 or 50003)
-                {
-                    user = await users.GetByGoogleSubjectAsync(subject, context.HttpContext.RequestAborted);
-                    if (user is null)
-                    {
-                        throw new AuthenticationFailureException(
-                            "This Google account cannot be linked automatically to an existing account.", exception);
-                    }
-                }
-                finally
-                {
-                    CryptographicOperations.ZeroMemory(userDataKey);
-                }
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(userDataKey);
             }
         }
 
@@ -191,9 +130,7 @@ public sealed class GoogleOidcEvents(
         var audit = context.HttpContext.RequestServices.GetRequiredService<IAuditRepository>();
         await audit.RecordAsync(
             userId,
-            context.Properties?.Items.ContainsKey("linkUserId") == true
-                ? "google_account_link"
-                : "google_login",
+            "google_login",
             context.HttpContext.Connection.RemoteIpAddress?.ToString(),
             string.IsNullOrEmpty(userAgent) ? null : userAgent,
             context.HttpContext.RequestAborted);
@@ -202,10 +139,6 @@ public sealed class GoogleOidcEvents(
             && IsLocalReturnUrl(value)
                 ? value!
                 : "/";
-        if (context.Properties?.Items.ContainsKey("linkUserId") == true)
-        {
-            returnUrl = QueryHelpers.AddQueryString(returnUrl, "authStatus", "google_linked");
-        }
 
         context.Response.Redirect(GetFrontendRedirectUri(context.HttpContext.Request, returnUrl));
         context.HandleResponse();

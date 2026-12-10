@@ -19,7 +19,7 @@
 | P1-1 | XSS | React escape mặc định, cấm `dangerouslySetInnerHTML`, CSP `script-src 'self'`, whitelist `http/https` cho URL nguồn, cookie `HttpOnly` | D | T03, T04, T05 | `backend/SecureNotes.Api/Program.cs:367`, `frontend/src/App.jsx:381` | Pentest suite T03, T04: HTTP 400 và mã hóa an toàn | ☑ |
 | P1-2 | CSRF | Antiforgery token qua header `X-CSRF-TOKEN`, `SameSite=Strict`, kiểm tra `Origin`, thao tác ghi chỉ `POST` | E | T06 | `backend/SecureNotes.Api/Program.cs:413-441` | Pentest suite T06-A (HTTP 400), T06-B (HTTP 403) | ☑ |
 | P1-3 | SQL Injection | Stored Procedure tham số hóa, `sp_executesql`, tài khoản DB chỉ `EXECUTE` trên schema `app` | C | T01, T02 | `database/001_schema.sql:220`, `database/003_p3.sql` | Pentest suite T01-A (HTTP 400), T01-B (HTTP 401) | ☑ |
-| P1-4 | Tấn công xác thực | PBKDF2-HMAC-SHA256 (600.000 vòng), khóa tạm sau 5 lần sai, rate limit, 2FA TOTP RFC 6238 | A | T07, T08, T18-T21, T24 | `backend/SecureNotes.Api/Security/PasswordHasher.cs:7`, `database/003_p3.sql:164` | Pentest suite T01-B, T24; thời gian băm ~150ms | ☑ |
+| P1-4 | Tấn công xác thực | Xác thực 100% qua Google OAuth 2.0 (OIDC + PKCE S256), khóa theo `sub`, rate limit, 2FA TOTP RFC 6238 | A | T18-T21, T24 | `backend/SecureNotes.Api/Security/GoogleOidcEvents.cs`, `database/010_oauth_only.sql` | Chặn chuyển hướng ngoài, `email_verified=true`, 2FA TOTP chống replay | ☑ |
 | P1-5 | Lỗi logic / IDOR | Kiểm tra chủ sở hữu mọi truy vấn (`UserId = @UserId`), link chia sẻ có token/hạn/thu hồi, GUID công khai | B | T09, T10, T12, T22 | `database/007_p7.sql`, `backend/SecureNotes.Api/Controllers/NotesController.cs` | Pentest suite T09-A, T09-B, T09-C: HTTP 404 cô lập dữ liệu | ☑ |
 | P1-6 | Trình duyệt và riêng tư | CSP, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `frame-ancestors 'none'`, `Cache-Control: no-store` | E (+D) | T25 | `backend/SecureNotes.Api/Program.cs:365-381` | Pentest suite T25, P1-6A..E: header xác nhận đầy đủ | ☑ |
 | P1-7 | Sửa/xóa log | `audit_logs` chỉ ghi thêm (`DENY UPDATE, DELETE` với tài khoản app) | C | T13 | `database/008_p8.sql:507` | Lệnh UPDATE/DELETE từ chối với Msg 229 Level 14 | ☑ |
@@ -28,7 +28,7 @@
 
 | Mã | Lĩnh vực | Việc làm | PT | Ca kiểm thử | Vị trí code | Bằng chứng | Trạng thái |
 |---|---|---|---|---|---|---|---|
-| P2-1 | Xác thực và trao quyền | Mật khẩu mạnh + băm, khóa tạm, 2FA TOTP, RBAC (user/admin), chính sách `admin-2fa` | A | T07, T12, T24 | `backend/SecureNotes.Api/Controllers/AdminController.cs:10` | Pentest suite T12: HTTP 403 khi thiếu quyền admin | ☑ |
+| P2-1 | Xác thực và trao quyền | Google OAuth (OIDC + PKCE), 2FA TOTP, RBAC (user/admin), chính sách `admin-2fa` | A | T12, T18-T21, T24 | `backend/SecureNotes.Api/Controllers/AdminController.cs:10` | Pentest suite T12: HTTP 403 khi thiếu quyền admin | ☑ |
 | P2-2 | Phiên làm việc | Token 256 bit ngẫu nhiên, không đặt trên URL, timeout 20p idle, 1 phiên/tài khoản, cookie `HttpOnly; SameSite=Strict` | A | T08 | `backend/SecureNotes.Api/Security/AppSessionService.cs`, `database/008_p8.sql:102` | Phiên cũ tự hủy khi đăng nhập mới; cookie an toàn | ☑ |
 | P2-3 | Máy chủ web | Kestrel ẩn header `Server`, `X-Powered-By`, chặn method không hỗ trợ, bind loopback | E | T17, T23 | `backend/SecureNotes.Api/Program.cs:97, 374` | Pentest suite P2-3: Server/X-Powered-By bị ẩn hoàn toàn | ☑ |
 | P2-4 | CSDL web | Truy vấn tham số hóa/Stored Procedure, phân quyền theo vai trò (`notes_app` chỉ EXECUTE schema `app`) | C | T01, T02, T15 | `database/001_schema.sql:220` | SQL Server Msg 229 khi SELECT trực tiếp bảng dbo | ☑ |
@@ -46,7 +46,7 @@
 | P3-4 | Lạm dụng đặc quyền truy cập trực tiếp | `DENY SELECT, INSERT, UPDATE, DELETE` trên schema `dbo` cho `notes_app` | C | T15, T12 | `database/001_schema.sql:221` | SQLcmd chạy SELECT trên `dbo.users` trả về Msg 229 | ☑ |
 | P3-5 | Mật khẩu CSDL yếu/mặc định | Mật khẩu sinh bằng `RNGCryptoServiceProvider` 32 ký tự ngẫu nhiên, đủ 4 loại ký tự | E | Script kiểm tra cấu hình | `setup_db.ps1` | Mật khẩu tạo ngẫu nhiên trong file `.env` bảo mật | ☑ |
 | P3-6 | Lộ chuỗi kết nối | Nạp qua biến môi trường `ConnectionStrings__SecureNotes`, không commit vào git | E | `gitleaks detect` sạch; `.gitignore` chặn `.env` | `start_backend.ps1`, `appsettings.json` | Mã nguồn trên Git không chứa connection string cứng | ☑ |
-| P3-7 | Dữ liệu nhạy cảm dạng rõ | Băm mật khẩu PBKDF2, mã hóa nội dung ghi chú và file bằng AES-256-GCM envelope | C | T14 | `backend/SecureNotes.Api/Security/CryptoService.cs` | CSDL chỉ lưu byte mã hóa kèm nonce và tag | ☑ |
+| P3-7 | Dữ liệu nhạy cảm dạng rõ | Không lưu mật khẩu trên DB (thuần Google OAuth), mã hóa nội dung ghi chú và file bằng AES-256-GCM envelope | C | T14 | `backend/SecureNotes.Api/Security/CryptoService.cs` | CSDL chỉ lưu byte mã hóa kèm nonce và tag | ☑ |
 | P3-8 | Truyền CSDL không mã hóa | SQL transport encryption bật (`Encrypt=True`) | E | T16 | `start_backend.ps1:10`, `backend/SecureNotes.Api/Program.cs:43` | Connection string cấu hình `Encrypt=True` | ☑ |
 | P3-9 | Lỗi cấu hình HQTCSDL | SQL Server cấu hình port nội bộ, đóng các tính năng nguy hiểm (`xp_cmdshell` tắt) | E | Quét cổng localhost | `database/001_schema.sql` | SQL Server bind local, tài khoản `notes_app` không có quyền sysadmin | ☑ |
 | P3-10 | Thiếu audit | Bảng `dbo.audit_logs` bất biến lưu vết mọi sự kiện nhạy cảm (login, lockout, 2fa, upload, delete) | C | T13 | `database/008_p8.sql:507` | Dữ liệu audit tự động ghi vào `dbo.audit_logs` | ☑ |
@@ -57,7 +57,7 @@
 
 | Mã | Nội dung | PT | Ca kiểm thử | Vị trí code | Bằng chứng | Trạng thái |
 |---|---|---|---|---|---|---|
-| X-1 | Đăng nhập Google (OIDC + PKCE), khóa theo `sub`, không tự liên kết khi trùng email, không lưu token Google | A | T18–T21 | `backend/SecureNotes.Api/Security/GoogleOidcEvents.cs`, `database/005_p5.sql` | PKCE S256 bật, chặn redirect URL ngoài | ☑ |
+| X-1 | Đăng nhập Google duy nhất (OIDC + PKCE), khóa theo `sub`, không lưu token Google, xác thực `email_verified=true` | A | T18–T21 | `backend/SecureNotes.Api/Security/GoogleOidcEvents.cs`, `database/010_oauth_only.sql` | PKCE S256 bật, chặn redirect URL ngoài | ☑ |
 | X-2 | Chia sẻ link: token 256 bit chỉ lưu mã băm, hạn dùng, thu hồi, 404 chung cho mọi lỗi | B | T10 | `backend/SecureNotes.Api/Sharing/ShareLinkService.cs`, `database/007_p7.sql` | Token sinh bằng RNG 32 bytes, lưu băm SHA-256 | ☑ |
 | X-3 | Đính kèm file an toàn: allowlist, magic bytes, SkiaSharp sanitize ảnh, UTF-8 strict cho text, mã hóa AES-GCM ngoài web root | B | T11 | `backend/SecureNotes.Api/Attachments/AttachmentContentValidator.cs` | Pentest suite T11-A..D: chặn file độc hại, làm sạch path | ☑ |
 | X-4 | 2FA TOTP: chặn dò mã (rate limit) và chặn dùng lại mã (`TwoFactorLastStep`) | A | T24 | `backend/SecureNotes.Api/Security/TwoFactorService.cs`, `database/008_p8.sql:280` | Replay TOTP trong cùng window bị từ chối | ☑ |

@@ -77,8 +77,6 @@ builder.Services.AddScoped<ISessionRepository, SqlSessionRepository>();
 builder.Services.AddScoped<P4EncryptionMigrationService>();
 builder.Services.AddScoped<AppSessionService>();
 builder.Services.AddScoped<GoogleOidcEvents>();
-builder.Services.AddSingleton<SecureNotes.Api.Security.PasswordHasher>();
-builder.Services.AddSingleton<SmtpEmailService>();
 builder.Services.AddSingleton<CryptoService>();
 builder.Services.AddSingleton<AttachmentContentValidator>();
 builder.Services.AddHostedService<AttachmentCleanupService>();
@@ -266,16 +264,6 @@ builder.Services.AddAuthorization();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("auth", context =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = 100,
-                Window = TimeSpan.FromMinutes(5),
-                QueueLimit = 0,
-                AutoReplenishment = true
-            }));
     options.AddPolicy("auth-google", context =>
         RateLimitPartition.GetFixedWindowLimiter(
             context.Connection.RemoteIpAddress?.ToString() ?? "unknown",

@@ -26,8 +26,6 @@ public sealed class SqlAdminRepository(IConfiguration configuration) : IAdminRep
                 reader.GetString(reader.GetOrdinal("Email")),
                 reader.GetString(reader.GetOrdinal("Role")),
                 reader.GetBoolean(reader.GetOrdinal("IsDisabled")),
-                reader.GetInt32(reader.GetOrdinal("FailedCount")),
-                NullableDateTime(reader, "LockedUntil"),
                 reader.GetBoolean(reader.GetOrdinal("TwoFactorEnabled")),
                 DateTime.SpecifyKind(reader.GetDateTime(reader.GetOrdinal("CreatedAt")), DateTimeKind.Utc)));
         }

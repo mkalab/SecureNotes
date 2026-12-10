@@ -30,4 +30,22 @@ public interface IUserRepository
     Task RecordFailedLoginAsync(string email, CancellationToken cancellationToken);
 
     Task ResetFailedLoginAsync(Guid userId, CancellationToken cancellationToken);
+
+    Task CreateEmailVerificationAsync(
+        Guid verificationId,
+        string email,
+        byte[] passwordHash,
+        byte[] passwordSalt,
+        int passwordIterations,
+        byte[] otpHash,
+        DateTime expiresAtUtc,
+        CancellationToken cancellationToken);
+
+    Task<(string Status, UserCredential? User)> VerifyEmailRegistrationOtpAsync(
+        Guid verificationId,
+        byte[] otpHash,
+        byte[] dekCiphertext,
+        CancellationToken cancellationToken);
+
+    Task DeleteEmailVerificationAsync(Guid verificationId, CancellationToken cancellationToken);
 }

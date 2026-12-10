@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Diagnostics;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Antiforgery;
@@ -26,6 +27,7 @@ public sealed class AuthController(
     CryptoService cryptoService,
     AppSessionService appSessions,
     ITwoFactorService twoFactor,
+    SmtpEmailService emailService,
     IAuditRepository audit) : ControllerBase
 {
     [HttpGet("csrf")]
@@ -46,12 +48,59 @@ public sealed class AuthController(
             return BadRequest(new ErrorResponse("Registration contains unsupported fields."));
         }
 
+        var normalizedInputEmail = request.Email.Trim();
         var credentials = passwordHasher.Hash(request.Password);
+
+        if (emailService.IsConfigured)
+        {
+            if (await users.GetByEmailAsync(normalizedInputEmail, cancellationToken) is not null)
+            {
+                return Conflict(new ErrorResponse("Không thể đăng ký với email này. Vui lòng kiểm tra lại hoặc chuyển sang đăng nhập."));
+            }
+
+            var verificationId = Guid.NewGuid();
+            var otpCode = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
+            var otpHash = SmtpEmailService.HashOtp(verificationId, otpCode);
+            var expiresAtUtc = DateTime.UtcNow.AddMinutes(5);
+
+            try
+            {
+                await users.CreateEmailVerificationAsync(
+                    verificationId,
+                    normalizedInputEmail,
+                    credentials.Hash,
+                    credentials.Salt,
+                    credentials.Iterations,
+                    otpHash,
+                    expiresAtUtc,
+                    cancellationToken);
+            }
+            catch (SqlException exception) when (exception.Number is 2601 or 2627 or 50002)
+            {
+                return Conflict(new ErrorResponse("Không thể đăng ký với email này. Vui lòng kiểm tra lại hoặc chuyển sang đăng nhập."));
+            }
+
+            try
+            {
+                await emailService.SendRegistrationOtpAsync(normalizedInputEmail, otpCode, cancellationToken);
+            }
+            catch
+            {
+                await users.DeleteEmailVerificationAsync(verificationId, cancellationToken);
+                return StatusCode(
+                    StatusCodes.Status503ServiceUnavailable,
+                    new ErrorResponse("Không gửi được mã xác nhận tới email này. Vui lòng kiểm tra lại địa chỉ email hoặc thử lại sau."));
+            }
+
+            await RecordAuditAsync(null, "registration_otp_sent", cancellationToken);
+            return Accepted(new EmailVerificationRequiredResponse(true, verificationId, normalizedInputEmail));
+        }
+
         var userDataKey = cryptoService.CreateUserDataKey();
         try
         {
             var user = await users.CreateAsync(
-                request.Email.Trim(),
+                normalizedInputEmail,
                 credentials.Hash,
                 credentials.Salt,
                 credentials.Iterations,
@@ -67,7 +116,44 @@ public sealed class AuthController(
         }
         finally
         {
-            System.Security.Cryptography.CryptographicOperations.ZeroMemory(userDataKey);
+            CryptographicOperations.ZeroMemory(userDataKey);
+        }
+    }
+
+    [HttpPost("auth/register/verify")]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth-2fa")]
+    public async Task<IActionResult> VerifyRegistrationOtp(
+        VerifyRegistrationOtpRequest request,
+        CancellationToken cancellationToken)
+    {
+        var otpHash = SmtpEmailService.HashOtp(request.VerificationId, request.Code);
+        var userDataKey = cryptoService.CreateUserDataKey();
+        try
+        {
+            var (status, user) = await users.VerifyEmailRegistrationOtpAsync(
+                request.VerificationId,
+                otpHash,
+                cryptoService.ProtectUserDataKey(userDataKey),
+                cancellationToken);
+
+            if (status == "verified" && user is not null)
+            {
+                await appSessions.SignInAsync(HttpContext, user.UserId, user.Email, user.Role, false, cancellationToken);
+                await RecordAuditAsync(user.UserId, "registration_success", cancellationToken);
+                return Created("/api/auth/me", new AccountResponse(user.UserId, user.Email, user.Role));
+            }
+
+            await RecordAuditAsync(null, "registration_otp_failed", cancellationToken);
+            return Unauthorized(new ErrorResponse("Mã xác nhận không đúng, đã hết hạn hoặc đã nhập sai quá 5 lần. Vui lòng đăng ký lại."));
+        }
+        catch (SqlException exception) when (exception.Number is 2601 or 2627 or 50002)
+        {
+            return Conflict(new ErrorResponse("Không thể đăng ký với email này. Vui lòng kiểm tra lại hoặc chuyển sang đăng nhập."));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(userDataKey);
         }
     }
 
@@ -230,7 +316,12 @@ public sealed class AuthController(
     public sealed record CsrfTokenResponse(string RequestToken);
     public sealed record AccountResponse(Guid UserId, string Email, string Role);
     public sealed record TwoFactorRequiredResponse(bool RequiresTwoFactor);
+    public sealed record EmailVerificationRequiredResponse(bool RequiresEmailVerification, Guid VerificationId, string Email);
     public sealed record ErrorResponse(string Error);
+
+    public sealed record VerifyRegistrationOtpRequest(
+        [Required] Guid VerificationId,
+        [Required, RegularExpression(@"^\d{6}$", ErrorMessage = "Mã xác nhận phải gồm 6 chữ số.")] string Code);
 
     public sealed record RegisterRequest(
         [Required, EmailAddress, StringLength(320)] string Email,

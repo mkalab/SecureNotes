@@ -614,6 +614,8 @@ function WorkspaceApp() {
     () => new URLSearchParams(window.location.search).get('authStatus') === 'two_factor_required',
   )
   const [twoFactorCode, setTwoFactorCode] = useState('')
+  const [emailVerifyPending, setEmailVerifyPending] = useState(null)
+  const [emailOtpCode, setEmailOtpCode] = useState('')
   const [adminMode, setAdminMode] = useState(false)
   const searchInputRef = useRef(null)
 
@@ -695,6 +697,13 @@ function WorkspaceApp() {
         setAuthStatus('two_factor_required')
         return
       }
+      if (me.requiresEmailVerification) {
+        setEmailVerifyPending({ verificationId: me.verificationId, email: me.email })
+        setEmailOtpCode('')
+        setPassword('')
+        setAuthStatus(`Đã gửi mã OTP 6 chữ số tới ${me.email}. Vui lòng kiểm tra hộp thư (hoặc thư rác/Spam).`)
+        return
+      }
       setAccount(me)
       setPassword('')
       setAuthStatus('')
@@ -740,6 +749,30 @@ function WorkspaceApp() {
       setAccount(me)
       setTwoFactorPending(false)
       setTwoFactorCode('')
+      setAuthStatus('')
+    } catch (verifyError) {
+      setAuthError(verifyError.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function submitEmailVerification(event) {
+    event.preventDefault()
+    if (!emailVerifyPending) return
+    setBusy(true)
+    setAuthError('')
+    try {
+      const me = await request('/api/auth/register/verify', {
+        method: 'POST',
+        body: JSON.stringify({
+          verificationId: emailVerifyPending.verificationId,
+          code: emailOtpCode.trim(),
+        }),
+      })
+      setAccount(me)
+      setEmailVerifyPending(null)
+      setEmailOtpCode('')
       setAuthStatus('')
     } catch (verifyError) {
       setAuthError(verifyError.message)
@@ -885,10 +918,12 @@ function WorkspaceApp() {
         <section className="auth-card">
           <div className="brand-mark" aria-hidden="true">S</div>
           <p className="eyebrow">Không gian riêng tư</p>
-          <h1>{twoFactorPending ? 'Xác minh hai bước' : authMode === 'login' ? 'Chào mừng trở lại' : 'Tạo tài khoản'}</h1>
+          <h1>{twoFactorPending ? 'Xác minh hai bước' : emailVerifyPending ? 'Xác thực email đăng ký' : authMode === 'login' ? 'Chào mừng trở lại' : 'Tạo tài khoản'}</h1>
           <p className="auth-copy">{twoFactorPending
             ? 'Nhập mã 6 chữ số trong ứng dụng xác thực hoặc một mã dự phòng.'
-            : 'Ghi lại ý tưởng, sắp xếp chúng theo cách của bạn.'}</p>
+            : emailVerifyPending
+              ? `Nhập mã OTP 6 chữ số đã gửi tới ${emailVerifyPending.email} (hiệu lực 5 phút).`
+              : 'Ghi lại ý tưởng, sắp xếp chúng theo cách của bạn.'}</p>
           {twoFactorPending ? (
             <form onSubmit={submitTwoFactor} className="auth-form">
               <label htmlFor="two-factor-code">Mã xác minh hoặc mã dự phòng</label>
@@ -904,6 +939,23 @@ function WorkspaceApp() {
                 setAuthError('')
                 setAuthStatus('')
               }}>Hủy và đăng nhập lại</button>
+            </form>
+          ) : emailVerifyPending ? (
+            <form onSubmit={submitEmailVerification} className="auth-form">
+              <label htmlFor="email-otp-code">Mã xác nhận 6 chữ số</label>
+              <input id="email-otp-code" inputMode="numeric" autoComplete="one-time-code" autoFocus required
+                minLength={6} maxLength={6} pattern="\d{6}" placeholder="Nhập 6 chữ số"
+                value={emailOtpCode} onChange={(event) => setEmailOtpCode(event.target.value.replace(/\D/g, '').slice(0, 6))} />
+              {authError && <p className="form-error" role="alert">{authError}</p>}
+              <button className="primary-button auth-submit" disabled={busy}>
+                {busy ? 'Đang xác thực…' : 'Xác nhận và tạo tài khoản'}
+              </button>
+              <button type="button" className="text-button" onClick={() => {
+                setEmailVerifyPending(null)
+                setEmailOtpCode('')
+                setAuthError('')
+                setAuthStatus('')
+              }}>Quay lại sửa email</button>
             </form>
           ) : (
             <>

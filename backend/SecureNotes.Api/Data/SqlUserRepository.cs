@@ -147,6 +147,70 @@ public sealed class SqlUserRepository(IConfiguration configuration) : IUserRepos
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    public async Task CreateEmailVerificationAsync(
+        Guid verificationId,
+        string email,
+        byte[] passwordHash,
+        byte[] passwordSalt,
+        int passwordIterations,
+        byte[] otpHash,
+        DateTime expiresAtUtc,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new SqlCommand("app.CreateEmailVerification", connection)
+        {
+            CommandType = CommandType.StoredProcedure
+        };
+        command.Parameters.Add(new SqlParameter("@VerificationId", SqlDbType.UniqueIdentifier) { Value = verificationId });
+        command.Parameters.Add(new SqlParameter("@Email", SqlDbType.NVarChar, 320) { Value = email });
+        command.Parameters.Add(new SqlParameter("@PasswordHash", SqlDbType.VarBinary, 64) { Value = passwordHash });
+        command.Parameters.Add(new SqlParameter("@PasswordSalt", SqlDbType.VarBinary, 32) { Value = passwordSalt });
+        command.Parameters.Add(new SqlParameter("@PasswordIterations", SqlDbType.Int) { Value = passwordIterations });
+        command.Parameters.Add(new SqlParameter("@OtpHash", SqlDbType.Binary, 32) { Value = otpHash });
+        command.Parameters.Add(new SqlParameter("@ExpiresAtUtc", SqlDbType.DateTime2) { Value = expiresAtUtc });
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task<(string Status, UserCredential? User)> VerifyEmailRegistrationOtpAsync(
+        Guid verificationId,
+        byte[] otpHash,
+        byte[] dekCiphertext,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new SqlCommand("app.VerifyEmailRegistrationOtp", connection)
+        {
+            CommandType = CommandType.StoredProcedure
+        };
+        command.Parameters.Add(new SqlParameter("@VerificationId", SqlDbType.UniqueIdentifier) { Value = verificationId });
+        command.Parameters.Add(new SqlParameter("@OtpHash", SqlDbType.Binary, 32) { Value = otpHash });
+        command.Parameters.Add(new SqlParameter("@DekCiphertext", SqlDbType.VarBinary, -1) { Value = dekCiphertext });
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return ("not_found_or_expired", null);
+        }
+
+        var status = reader.GetString(reader.GetOrdinal("ResultStatus"));
+        return status == "verified" ? (status, ReadUser(reader)) : (status, null);
+    }
+
+    public async Task DeleteEmailVerificationAsync(Guid verificationId, CancellationToken cancellationToken)
+    {
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new SqlCommand("app.DeleteEmailVerification", connection)
+        {
+            CommandType = CommandType.StoredProcedure
+        };
+        command.Parameters.Add(new SqlParameter("@VerificationId", SqlDbType.UniqueIdentifier) { Value = verificationId });
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
     private SqlConnection CreateConnection()
     {
         var connectionString = configuration.GetConnectionString("SecureNotes");

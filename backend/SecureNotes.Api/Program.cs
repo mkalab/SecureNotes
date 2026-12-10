@@ -78,6 +78,7 @@ builder.Services.AddScoped<P4EncryptionMigrationService>();
 builder.Services.AddScoped<AppSessionService>();
 builder.Services.AddScoped<GoogleOidcEvents>();
 builder.Services.AddSingleton<SecureNotes.Api.Security.PasswordHasher>();
+builder.Services.AddSingleton<SmtpEmailService>();
 builder.Services.AddSingleton<CryptoService>();
 builder.Services.AddSingleton<AttachmentContentValidator>();
 builder.Services.AddHostedService<AttachmentCleanupService>();

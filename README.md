@@ -124,6 +124,17 @@ dotnet run --project backend/SecureNotes.Api --launch-profile https
 
 `dotnet run` chạy API ở tiền cảnh; để cửa sổ mở và nhấn `Ctrl+C` để dừng. **Chạy frontend** như Bước 4 ở Cách 2: mở PowerShell khác tại thư mục gốc, chạy `Set-Location frontend`, rồi `npm run dev` (chạy `npm ci` sau clone hoặc khi dependencies đổi). Mở **http://localhost:5173**. Không commit hoặc chia sẻ `.env`.
 
+**Chạy demo gọn 1 tiến trình & gia cố P9 trên Windows (không cần Docker/Vite dev):**
+- Gia cố SQL Server một lần (tắt `sa`, bật SQL Extended Events và backup DB):
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File .\scripts\harden-local-windows.ps1
+  ```
+- Khởi động bản demo một tiến trình (tắt Swagger, ẩn lỗi chi tiết, giữ CSP `script-src 'self'` và chỉ bind `127.0.0.1:5173`):
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File .\scripts\start-windows-demo.ps1 -Rebuild
+  ```
+- Sao lưu nhanh DB trước buổi báo cáo: `powershell -ExecutionPolicy Bypass -File .\scripts\backup-local-db.ps1`.
+
 ## Chạy trên Linux
 
 Chọn một trong ba cách sau. **Nếu chỉ muốn chạy thử, dùng Docker Compose (Cách 1).**

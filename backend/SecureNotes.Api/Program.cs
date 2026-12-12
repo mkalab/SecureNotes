@@ -341,7 +341,8 @@ using (var scope = app.Services.CreateScope())
         .MigrateAsync(app.Lifetime.ApplicationStopping);
 }
 
-if (!app.Environment.IsDevelopment())
+if (!app.Environment.IsDevelopment()
+    || builder.Configuration.GetValue("Security:GenericErrors", false))
 {
     app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
     {
@@ -381,12 +382,13 @@ app.Use(async (context, next) =>
     await next();
 });
 
-if (app.Environment.IsDevelopment())
+if (builder.Configuration.GetValue("Swagger:Enabled", app.Environment.IsDevelopment()))
 {
     app.UseSwagger();
     app.UseSwaggerUI();
 }
-else
+
+if (!app.Environment.IsDevelopment())
 {
     app.UseHsts();
 }
@@ -441,6 +443,51 @@ app.Use(async (context, next) =>
 });
 
 app.MapControllers();
+
+var frontendDistPath = builder.Configuration["Frontend:DistPath"];
+if (!string.IsNullOrWhiteSpace(frontendDistPath))
+{
+    var resolvedDistPath = Path.GetFullPath(frontendDistPath, app.Environment.ContentRootPath);
+    if (!Directory.Exists(resolvedDistPath))
+    {
+        throw new InvalidOperationException(
+            $"Configured 'Frontend:DistPath' does not exist: '{resolvedDistPath}'.");
+    }
+
+    var distProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(resolvedDistPath);
+    app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = distProvider });
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = distProvider,
+        OnPrepareResponse = context =>
+        {
+            if (string.Equals(context.File.Name, "index.html", StringComparison.OrdinalIgnoreCase))
+            {
+                context.Context.Response.Headers["Cache-Control"] = "no-store";
+            }
+        }
+    });
+    app.MapFallback(async context =>
+    {
+        if (context.Request.Path.StartsWithSegments("/api")
+            || context.Request.Path.StartsWithSegments("/signin-oidc")
+            || context.Request.Path.StartsWithSegments("/swagger"))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method))
+        {
+            context.Response.StatusCode = StatusCodes.Status405MethodNotAllowed;
+            return;
+        }
+
+        context.Response.ContentType = "text/html; charset=utf-8";
+        context.Response.Headers["Cache-Control"] = "no-store";
+        await context.Response.SendFileAsync(distProvider.GetFileInfo("index.html"), context.RequestAborted);
+    });
+}
 
 app.Run();
 
